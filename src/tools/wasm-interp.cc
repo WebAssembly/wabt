@@ -215,6 +215,14 @@ Result RunSpecificExports(const Instance::Ptr& instance,
   auto module = s_store.UnsafeGet<Module>(instance->module());
   auto&& module_desc = module->desc();
 
+  for (auto& call_ : calls) {
+    bool found = std::any_of(
+        module_desc.exports.begin(), module_desc.exports.end(),
+        [&](const auto& export_) { return export_.type.name == call_.name; });
+    ERROR_EXIT_UNLESS(found, "Cannot find an export named '%s'\n",
+                      call_.name.c_str());
+  }
+
   for (auto&& export_ : module_desc.exports) {
     for (auto& call_ : calls) {
       if (export_.type.name == call_.name) {
