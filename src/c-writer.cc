@@ -1457,9 +1457,13 @@ static std::string GetMemoryAPIString(const Memory& memory, std::string api) {
   //
   // We don't need to do this for runtime routines; those can check the
   // wasm_rt_memory_t structure.
+  // Shared memories have no _default32 helpers: the template defines only
+  // the _shared variants, and the _default32 path is typed for unshared
+  // wasm_rt_memory_t.  Use the general shared path.
   if (!api.starts_with("wasm_rt_") &&
       memory.page_size == WABT_DEFAULT_PAGE_SIZE &&
-      memory.page_limits.is_64 == false) {
+      memory.page_limits.is_64 == false &&
+      !memory.page_limits.is_shared) {
     suffix += "_default32";
   }
   return api + suffix;
