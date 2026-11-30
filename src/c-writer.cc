@@ -1462,8 +1462,7 @@ static std::string GetMemoryAPIString(const Memory& memory, std::string api) {
   // wasm_rt_memory_t.  Use the general shared path.
   if (!api.starts_with("wasm_rt_") &&
       memory.page_size == WABT_DEFAULT_PAGE_SIZE &&
-      memory.page_limits.is_64 == false &&
-      !memory.page_limits.is_shared) {
+      memory.page_limits.is_64 == false && !memory.page_limits.is_shared) {
     suffix += "_default32";
   }
   return api + suffix;
