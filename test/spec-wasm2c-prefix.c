@@ -13,6 +13,35 @@
 #include "wasm-rt-impl.h"
 #include "wasm-rt-exceptions.h"
 
+#ifdef WASM_RT_C11_AVAILABLE
+/* The spec tests are single-threaded, so these report the observable contract
+ * (not-equal vs timeout) without actually parking the thread. */
+uint32_t wasm_rt_atomic_wait32(void* memory, uint64_t addr, uint32_t expected,
+                               int64_t timeout_ns) {
+  wasm_rt_shared_memory_t* mem = (wasm_rt_shared_memory_t*)memory;
+  uint32_t actual;
+  (void)timeout_ns;
+  memcpy(&actual, (const void*)(mem->data + addr), sizeof actual);
+  return actual == expected ? 2 : 1;
+}
+
+uint32_t wasm_rt_atomic_wait64(void* memory, uint64_t addr, uint64_t expected,
+                               int64_t timeout_ns) {
+  wasm_rt_shared_memory_t* mem = (wasm_rt_shared_memory_t*)memory;
+  uint64_t actual;
+  (void)timeout_ns;
+  memcpy(&actual, (const void*)(mem->data + addr), sizeof actual);
+  return actual == expected ? 2 : 1;
+}
+
+uint32_t wasm_rt_atomic_notify(void* memory, uint64_t addr, uint32_t count) {
+  (void)memory;
+  (void)addr;
+  (void)count;
+  return 0;
+}
+#endif
+
 /* NOTE: function argument evaluation order is implementation-defined in C,
    so it SHOULD NOT be relied on by tests. */
 #if WABT_BIG_ENDIAN
