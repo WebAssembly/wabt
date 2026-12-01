@@ -61,24 +61,27 @@ void WASM_RT_TABLE_APINAME(wasm_rt_free)(WASM_RT_TABLE_TYPE* table) {
   free(table->data);
 }
 
-uint32_t WASM_RT_TABLE_APINAME(wasm_rt_grow)(WASM_RT_TABLE_TYPE* table,
-                                             uint32_t delta,
+uint64_t WASM_RT_TABLE_APINAME(wasm_rt_grow)(WASM_RT_TABLE_TYPE* table,
+                                             uint64_t delta,
                                              WASM_RT_TABLE_ELEMENT_TYPE init) {
   uint32_t old_elems = table->size;
-  uint64_t new_elems = (uint64_t)table->size + delta;
+  /* A 64-bit delta could wrap old_elems + delta, so check it against the room
+   * left below the maximum instead. */
+  if (old_elems > table->max_size ||
+      delta > (uint64_t)table->max_size - old_elems) {
+    return UINT64_MAX;
+  }
+  uint64_t new_elems = (uint64_t)old_elems + delta;
   if (new_elems == 0) {
     return 0;
   }
-  if ((new_elems < old_elems) || (new_elems > table->max_size)) {
-    return (uint32_t)-1;
-  }
   if (new_elems > SIZE_MAX / sizeof(WASM_RT_TABLE_ELEMENT_TYPE)) {
-    return (uint32_t)-1;
+    return UINT64_MAX;
   }
   void* new_data =
       realloc(table->data, new_elems * sizeof(WASM_RT_TABLE_ELEMENT_TYPE));
   if (!new_data) {
-    return (uint32_t)-1;
+    return UINT64_MAX;
   }
   table->data = new_data;
   table->size = new_elems;

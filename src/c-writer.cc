@@ -4045,28 +4045,10 @@ void CWriter::Write(const ExprList& exprs) {
 
       case ExprType::TableGrow: {
         const Table* table = module_->GetTable(cast<TableGrowExpr>(&expr)->var);
-        if (table->elem_limits.is_64) {
-          // The runtime grows a table by a u32 and reports failure as
-          // UINT32_MAX. A table64 delta above that would otherwise be
-          // truncated, and the failure value has to be -1 as a u64. A grow by
-          // 0 can't fail, so UINT32_MAX is a real size there.
-          Write(OpenBrace());
-          Write("u32 grow_result = UINT32_MAX;", Newline());
-          Write("if (", StackVar(0), " <= UINT32_MAX) ", OpenBrace());
-          Write("grow_result = wasm_rt_grow_",
-                GetReferenceTypeName(table->elem_type), "_table(",
-                ExternalInstancePtr(ModuleFieldType::Table, table->name),
-                ", (u32)", StackVar(0), ", ", StackVar(1), ");", Newline());
-          Write(CloseBrace(), Newline());
-          Write(StackVar(1, Type::I64), " = (grow_result == UINT32_MAX && ",
-                StackVar(0), " != 0) ? UINT64_MAX : grow_result;", Newline());
-          Write(CloseBrace(), Newline());
-        } else {
-          Write(StackVar(1, table->elem_limits.IndexType()), " = wasm_rt_grow_",
-                GetReferenceTypeName(table->elem_type), "_table(",
-                ExternalInstancePtr(ModuleFieldType::Table, table->name), ", ",
-                StackVar(0), ", ", StackVar(1), ");", Newline());
-        }
+        Write(StackVar(1, table->elem_limits.IndexType()), " = wasm_rt_grow_",
+              GetReferenceTypeName(table->elem_type), "_table(",
+              ExternalInstancePtr(ModuleFieldType::Table, table->name), ", ",
+              StackVar(0), ", ", StackVar(1), ");", Newline());
         DropTypes(2);
         PushType(table->elem_limits.IndexType());
       } break;
