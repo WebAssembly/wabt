@@ -732,9 +732,7 @@ void wasm_rt_free_externref_table(wasm_rt_externref_table_t*);
  * Grow a Table object by `delta` elements (giving the new elements the value
  * `init`), and return the previous element count. If this new element count is
  * greater than the maximum element count, the grow fails and (uint64_t)-1 is
- * returned instead. `delta` and the result are 64-bit so that a table64 delta
- * isn't truncated; for a 32-bit table, the failure value converts to -1 as an
- * i32.
+ * returned instead.
  */
 uint64_t wasm_rt_grow_funcref_table(wasm_rt_funcref_table_t*,
                                     uint64_t delta,
