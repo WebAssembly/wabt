@@ -69,19 +69,19 @@ uint64_t WASM_RT_TABLE_APINAME(wasm_rt_grow)(WASM_RT_TABLE_TYPE* table,
    * left below the maximum instead. */
   if (old_elems > table->max_size ||
       delta > (uint64_t)table->max_size - old_elems) {
-    return UINT64_MAX;
+    return (uint64_t)-1;
   }
   uint64_t new_elems = (uint64_t)old_elems + delta;
   if (new_elems == 0) {
     return 0;
   }
   if (new_elems > SIZE_MAX / sizeof(WASM_RT_TABLE_ELEMENT_TYPE)) {
-    return UINT64_MAX;
+    return (uint64_t)-1;
   }
   void* new_data =
       realloc(table->data, new_elems * sizeof(WASM_RT_TABLE_ELEMENT_TYPE));
   if (!new_data) {
-    return UINT64_MAX;
+    return (uint64_t)-1;
   }
   table->data = new_data;
   table->size = new_elems;
