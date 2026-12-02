@@ -731,14 +731,14 @@ void wasm_rt_free_externref_table(wasm_rt_externref_table_t*);
 /**
  * Grow a Table object by `delta` elements (giving the new elements the value
  * `init`), and return the previous element count. If this new element count is
- * greater than the maximum element count, the grow fails and 0xffffffffu
- * (UINT32_MAX) is returned instead.
+ * greater than the maximum element count, the grow fails and (uint64_t)-1 is
+ * returned instead.
  */
-uint32_t wasm_rt_grow_funcref_table(wasm_rt_funcref_table_t*,
-                                    uint32_t delta,
+uint64_t wasm_rt_grow_funcref_table(wasm_rt_funcref_table_t*,
+                                    uint64_t delta,
                                     wasm_rt_funcref_t init);
-uint32_t wasm_rt_grow_externref_table(wasm_rt_externref_table_t*,
-                                      uint32_t delta,
+uint64_t wasm_rt_grow_externref_table(wasm_rt_externref_table_t*,
+                                      uint64_t delta,
                                       wasm_rt_externref_t init);
 
 #ifdef __cplusplus
