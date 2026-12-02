@@ -1,0 +1,22 @@
+;;; TOOL: wat-desugar
+;;; ARGS: --enable-code-metadata --fold-exprs
+(module
+  ;; Two annotations on one instruction, as an operand and at statement
+  ;; level. Both have to stay with the instruction and keep their order.
+  (func $i (param i32) (result i32)
+    local.get 0
+    (@metadata.code.test "d") (@metadata.code.other "e") i32.eqz
+    return)
+  (func $j
+    (@metadata.code.test "f") (@metadata.code.other "g") nop))
+(;; STDOUT ;;;
+(module
+  (func $i (param i32) (result i32)
+    (return
+      (@metadata.code.test "d") (@metadata.code.other "e") (i32.eqz
+        (local.get 0))))
+  (func $j
+    (@metadata.code.test "f") (@metadata.code.other "g") (nop))
+  (type (;0;) (func (param i32) (result i32)))
+  (type (;1;) (func)))
+;;; STDOUT ;;)
