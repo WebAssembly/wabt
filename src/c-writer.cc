@@ -1457,9 +1457,12 @@ static std::string GetMemoryAPIString(const Memory& memory, std::string api) {
   //
   // We don't need to do this for runtime routines; those can check the
   // wasm_rt_memory_t structure.
+  // Shared memories have no _default32 helpers: the template defines only
+  // the _shared variants, and the _default32 path is typed for unshared
+  // wasm_rt_memory_t.  Use the general shared path.
   if (!api.starts_with("wasm_rt_") &&
       memory.page_size == WABT_DEFAULT_PAGE_SIZE &&
-      memory.page_limits.is_64 == false) {
+      memory.page_limits.is_64 == false && !memory.page_limits.is_shared) {
     suffix += "_default32";
   }
   return api + suffix;
@@ -4422,8 +4425,36 @@ void CWriter::Write(const ExprList& exprs) {
         return;
       }
 
-      case ExprType::AtomicWait:
-      case ExprType::AtomicNotify:
+      case ExprType::AtomicWait: {
+        // memory.atomic.wait32/wait64.  The wait itself is implemented by the
+        // embedder, which normally keeps the parking table shared with its own
+        // threads:
+        //   u32 wasm_rt_atomic_wait{32,64}(void* memory, u64 addr, T expected,
+        //                                s64 timeout_ns);
+        auto* e = cast<AtomicWaitExpr>(&expr);
+        Memory* memory = module_->memories[module_->GetMemoryIndex(e->memidx)];
+        const bool is64 = e->opcode == Opcode::MemoryAtomicWait64;
+        Write(StackVar(2, Type::I32), " = ",
+              is64 ? "wasm_rt_atomic_wait64(" : "wasm_rt_atomic_wait32(",
+              ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+        WriteMemoryAddress(2, memory, e->offset);
+        Write(", ", StackVar(1), ", (s64)", StackVar(0), ");", Newline());
+        DropTypes(3);
+        PushType(Type::I32);
+        break;
+      }
+      case ExprType::AtomicNotify: {
+        //   u32 wasm_rt_atomic_notify(void* memory, u64 addr, u32 count);
+        auto* e = cast<AtomicNotifyExpr>(&expr);
+        Memory* memory = module_->memories[module_->GetMemoryIndex(e->memidx)];
+        Write(StackVar(1, Type::I32), " = wasm_rt_atomic_notify(",
+              ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+        WriteMemoryAddress(1, memory, e->offset);
+        Write(", ", StackVar(0), ");", Newline());
+        DropTypes(2);
+        PushType(Type::I32);
+        break;
+      }
       case ExprType::CallRef:
       case ExprType::ReturnCallRef:
         UNIMPLEMENTED("...");

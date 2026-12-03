@@ -1,0 +1,25 @@
+;;; TOOL: run-spec-wasm2c
+;;; ARGS*: --enable-threads
+;; memory.atomic.wait32/wait64/notify must compile and use the embedder hooks.
+(module
+  (memory 1 1 shared)
+  (func (export "init") (param i32) (i32.store (i32.const 0) (local.get 0)))
+  (func (export "wait32") (param i32 i64) (result i32)
+    (memory.atomic.wait32 (i32.const 0) (local.get 0) (local.get 1)))
+  (func (export "wait64") (param i64 i64) (result i32)
+    (memory.atomic.wait64 (i32.const 0) (local.get 0) (local.get 1)))
+  (func (export "notify") (param i32) (result i32)
+    (memory.atomic.notify (i32.const 0) (local.get 0))))
+
+(invoke "init" (i32.const 7))
+;; value differs: not-equal, no parking
+(assert_return (invoke "wait32" (i32.const 6) (i64.const 0)) (i32.const 1))
+;; value matches, zero timeout: timed out
+(assert_return (invoke "wait32" (i32.const 7) (i64.const 0)) (i32.const 2))
+(assert_return (invoke "wait64" (i64.const 7) (i64.const 0)) (i32.const 2))
+;; single-threaded harness has no waiters
+(assert_return (invoke "notify" (i32.const 1)) (i32.const 0))
+
+(;; STDOUT ;;;
+4/4 tests passed.
+;;; STDOUT ;;)

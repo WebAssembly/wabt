@@ -720,3 +720,27 @@ void w2c_host_buf_done(w2c_host* instance, u32 ptr, u32 size) {
   printf("%s -> %.*s\n", instance->input, (int)size, &instance->memory.data[ptr]);
 }
 ```
+
+## Threads and shared memory
+
+A module that uses `memory.atomic.wait32`, `memory.atomic.wait64` or
+`memory.atomic.notify` is translated to calls to three functions that the
+**embedder must provide**:
+
+```c
+uint32_t wasm_rt_atomic_wait32(void* memory, uint64_t addr,
+                               uint32_t expected, int64_t timeout_ns);
+uint32_t wasm_rt_atomic_wait64(void* memory, uint64_t addr,
+                               uint64_t expected, int64_t timeout_ns);
+uint32_t wasm_rt_atomic_notify(void* memory, uint64_t addr, uint32_t count);
+```
+
+`memory` is the generated `wasm_rt_shared_memory_t` (or `wasm_rt_memory_t`)
+the address belongs to, so a host with several memories can use it as the
+parking-table key. The return values follow the threads proposal: wait returns
+0 when woken, 1 when the value does not match `expected` and 2 on timeout;
+notify returns the number of waiters woken.
+
+The functions are declared in the generated header, so an embedder that does
+not implement them fails at link time with those names, rather than during
+translation.
