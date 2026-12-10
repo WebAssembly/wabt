@@ -14,13 +14,14 @@ jobs:
     name: build
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/setup-python@v1
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.x'
 
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: true
+        persist-credentials: false
 
     - name: archive
       id: archive
@@ -34,11 +35,11 @@ jobs:
         SHASUM=$PKGNAME.tar.xz.sha256
         tar cJf $TARBALL $PKGNAME
         $PKGNAME/scripts/sha256sum.py $TARBALL > $SHASUM
-        echo "::set-output name=tarball::$TARBALL"
-        echo "::set-output name=shasum::$SHASUM"
+        echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+        echo "shasum=$SHASUM" >> "$GITHUB_OUTPUT"
 
     - name: upload tarball
-      uses: svenstaro/upload-release-action@v2
+      uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
       with:
         repo_token: ${{ secrets.GITHUB_TOKEN }}
         file: ./${{ steps.archive.outputs.tarball }}
@@ -46,7 +47,7 @@ jobs:
         tag: ${{ github.ref }}
 
     - name: upload shasum
-      uses: svenstaro/upload-release-action@v2
+      uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
       with:
         repo_token: ${{ secrets.GITHUB_TOKEN }}
         file: ./${{ steps.archive.outputs.shasum }}
