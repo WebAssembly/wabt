@@ -859,7 +859,8 @@ std::string CWriter::Mangle(std::string_view name, bool double_underscores) {
         state = (ch == '0') ? Zero : Any;
         break;
       case Zero:
-        state = (ch == 'x') ? ZeroX : Any;
+        // A repeated '0' starts a fresh potential "0x" sequence.
+        state = (ch == 'x') ? ZeroX : (ch == '0') ? Zero : Any;
         break;
       case ZeroX:
         state = internal_ishexdigit(ch) ? ZeroXHexDigit : Any;
