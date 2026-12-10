@@ -1,0 +1,20 @@
+;;; TOOL: run-spec-wasm2c
+(module
+  (table $t i64 1 funcref)
+  (func (export "grow") (param i64) (result i64)
+    (table.grow $t (ref.null func) (local.get 0)))
+  (func (export "size") (result i64)
+    (table.size $t)))
+;; Tables are kept within 32-bit sizes, so a delta of UINT32_MAX or more must
+;; fail rather than be truncated to its low 32 bits, and the failure value is
+;; -1 as an i64.
+(assert_return (invoke "grow" (i64.const 0x100000001)) (i64.const -1))
+(assert_return (invoke "size") (i64.const 1))
+(assert_return (invoke "grow" (i64.const 0x1_0000_0000)) (i64.const -1))
+(assert_return (invoke "grow" (i64.const 0xffff_ffff)) (i64.const -1))
+(assert_return (invoke "grow" (i64.const 2)) (i64.const 1))
+(assert_return (invoke "grow" (i64.const 0)) (i64.const 3))
+(assert_return (invoke "size") (i64.const 3))
+(;; STDOUT ;;;
+7/7 tests passed.
+;;; STDOUT ;;)
