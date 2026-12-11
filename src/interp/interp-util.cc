@@ -17,7 +17,7 @@
 #include "wabt/interp/interp-util.h"
 
 #include <cinttypes>
-#include <format>
+#include <limits>
 
 #include "wabt/stream.h"
 
@@ -28,11 +28,11 @@ namespace {
 
 template <typename Float>
 std::string FloatToString(Float value) {
-  std::string formatted = std::format("{:.6f}", value);
+  std::string formatted = StringPrintf("%.6f", value);
   if (value == 0 || (formatted != "0.000000" && formatted != "-0.000000")) {
     return formatted;
   }
-  return std::format("{}", value);
+  return StringPrintf("%.*g", std::numeric_limits<Float>::max_digits10, value);
 }
 
 }  // namespace
