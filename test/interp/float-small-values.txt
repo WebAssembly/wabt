@@ -1,0 +1,11 @@
+;;; TOOL: run-interp
+(module
+  (func (export "small_f32") (result f32)
+    f32.const 0x1p-130)
+  (func (export "small_f64") (result f64)
+    f64.const 0x1.32b3653292d4p-334)
+)
+(;; STDOUT ;;;
+small_f32() => f32:7.34684e-40
+small_f64() => f64:3.4233896962282266e-101
+;;; STDOUT ;;)

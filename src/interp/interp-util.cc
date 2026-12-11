@@ -17,11 +17,25 @@
 #include "wabt/interp/interp-util.h"
 
 #include <cinttypes>
+#include <format>
 
 #include "wabt/stream.h"
 
 namespace wabt {
 namespace interp {
+
+namespace {
+
+template <typename Float>
+std::string FloatToString(Float value) {
+  std::string formatted = std::format("{:.6f}", value);
+  if (value == 0 || (formatted != "0.000000" && formatted != "-0.000000")) {
+    return formatted;
+  }
+  return std::format("{}", value);
+}
+
+}  // namespace
 
 std::string TypedValueToString(const TypedValue& tv) {
   switch (tv.type) {
@@ -32,10 +46,10 @@ std::string TypedValueToString(const TypedValue& tv) {
       return StringPrintf("i64:%" PRIu64, tv.value.Get<s64>());
 
     case Type::F32:
-      return StringPrintf("f32:%f", tv.value.Get<f32>());
+      return StringPrintf("f32:%s", FloatToString(tv.value.Get<f32>()).c_str());
 
     case Type::F64:
-      return StringPrintf("f64:%f", tv.value.Get<f64>());
+      return StringPrintf("f64:%s", FloatToString(tv.value.Get<f64>()).c_str());
 
     case Type::V128: {
       v128 simd = tv.value.Get<v128>();
