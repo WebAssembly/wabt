@@ -13,6 +13,44 @@
 #include "wasm-rt-impl.h"
 #include "wasm-rt-exceptions.h"
 
+#ifdef WASM_RT_C11_AVAILABLE
+/* The spec tests are single-threaded, so these report the observable contract
+ * (not-equal vs timeout) without actually parking the thread. */
+/* Wasm memory is little-endian, which is not the host byte order on
+ * big-endian builders such as s390x. */
+static uint32_t read_le32(const unsigned char* p) {
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+         ((uint32_t)p[3] << 24);
+}
+
+static uint64_t read_le64(const unsigned char* p) {
+  return (uint64_t)read_le32(p) | ((uint64_t)read_le32(p + 4) << 32);
+}
+
+uint32_t wasm_rt_atomic_wait32(void* memory, uint64_t addr, uint32_t expected,
+                               int64_t timeout_ns) {
+  wasm_rt_shared_memory_t* mem = (wasm_rt_shared_memory_t*)memory;
+  (void)timeout_ns;
+  uint32_t actual = read_le32((const unsigned char*)(mem->data + addr));
+  return actual == expected ? 2 : 1;
+}
+
+uint32_t wasm_rt_atomic_wait64(void* memory, uint64_t addr, uint64_t expected,
+                               int64_t timeout_ns) {
+  wasm_rt_shared_memory_t* mem = (wasm_rt_shared_memory_t*)memory;
+  (void)timeout_ns;
+  uint64_t actual = read_le64((const unsigned char*)(mem->data + addr));
+  return actual == expected ? 2 : 1;
+}
+
+uint32_t wasm_rt_atomic_notify(void* memory, uint64_t addr, uint32_t count) {
+  (void)memory;
+  (void)addr;
+  (void)count;
+  return 0;
+}
+#endif
+
 /* NOTE: function argument evaluation order is implementation-defined in C,
    so it SHOULD NOT be relied on by tests. */
 #if WABT_BIG_ENDIAN

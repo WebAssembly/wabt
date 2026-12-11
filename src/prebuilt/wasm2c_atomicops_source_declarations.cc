@@ -8,6 +8,35 @@ R"w2c_template(#error "C11 is required for Wasm threads and shared memory suppor
 R"w2c_template(#endif
 )w2c_template"
 R"w2c_template(
+/* memory.atomic.wait32/wait64/notify are implemented by the embedder, which
+)w2c_template"
+R"w2c_template( * normally shares the parking table with the host threads waiting on the same
+)w2c_template"
+R"w2c_template( * addresses. `memory` is the wasm_rt_(shared_)memory_t the address refers to.
+)w2c_template"
+R"w2c_template( * Return values follow the threads proposal: wait returns 0 (ok), 1 (not
+)w2c_template"
+R"w2c_template( * equal) or 2 (timed out); notify returns the number of waiters woken. */
+)w2c_template"
+R"w2c_template(uint32_t wasm_rt_atomic_wait32(void* memory,
+)w2c_template"
+R"w2c_template(                               uint64_t addr,
+)w2c_template"
+R"w2c_template(                               uint32_t expected,
+)w2c_template"
+R"w2c_template(                               int64_t timeout_ns);
+)w2c_template"
+R"w2c_template(uint32_t wasm_rt_atomic_wait64(void* memory,
+)w2c_template"
+R"w2c_template(                               uint64_t addr,
+)w2c_template"
+R"w2c_template(                               uint64_t expected,
+)w2c_template"
+R"w2c_template(                               int64_t timeout_ns);
+)w2c_template"
+R"w2c_template(uint32_t wasm_rt_atomic_notify(void* memory, uint64_t addr, uint32_t count);
+)w2c_template"
+R"w2c_template(
 #define ATOMIC_ALIGNMENT_CHECK(addr, t1) \
 )w2c_template"
 R"w2c_template(  if (UNLIKELY(addr % sizeof(t1))) {     \

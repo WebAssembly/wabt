@@ -4,6 +4,21 @@
 #error "C11 is required for Wasm threads and shared memory support"
 #endif
 
+/* memory.atomic.wait32/wait64/notify are implemented by the embedder, which
+ * normally shares the parking table with the host threads waiting on the same
+ * addresses. `memory` is the wasm_rt_(shared_)memory_t the address refers to.
+ * Return values follow the threads proposal: wait returns 0 (ok), 1 (not
+ * equal) or 2 (timed out); notify returns the number of waiters woken. */
+uint32_t wasm_rt_atomic_wait32(void* memory,
+                               uint64_t addr,
+                               uint32_t expected,
+                               int64_t timeout_ns);
+uint32_t wasm_rt_atomic_wait64(void* memory,
+                               uint64_t addr,
+                               uint64_t expected,
+                               int64_t timeout_ns);
+uint32_t wasm_rt_atomic_notify(void* memory, uint64_t addr, uint32_t count);
+
 #define ATOMIC_ALIGNMENT_CHECK(addr, t1) \
   if (UNLIKELY(addr % sizeof(t1))) {     \
     TRAP(UNALIGNED);                     \
