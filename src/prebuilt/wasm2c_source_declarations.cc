@@ -1,8 +1,14 @@
 const char* s_source_declarations = R"w2c_template(// We can only use Segue for this module if it uses a single unshared,
 )w2c_template"
-R"w2c_template(// default-page, 32-bit imported or exported memory.
+R"w2c_template(// default-page 32-bit memory, or a single unshared, default-page 64-bit
 )w2c_template"
-R"w2c_template(#if WASM_RT_USE_SEGUE && IS_SINGLE_UNSHARED_DEFAULT32_MEMORY
+R"w2c_template(// memory when WASM_RT_SEGUE_FREE_SEGMENT is enabled.
+)w2c_template"
+R"w2c_template(#if WASM_RT_USE_SEGUE &&                                             \
+)w2c_template"
+R"w2c_template(    (IS_SINGLE_UNSHARED_DEFAULT32_MEMORY ||                          \
+)w2c_template"
+R"w2c_template(     (IS_SINGLE_UNSHARED_MEMORY64 && WASM_RT_SEGUE_FREE_SEGMENT))
 )w2c_template"
 R"w2c_template(#define WASM_RT_USE_SEGUE_FOR_THIS_MODULE 1
 )w2c_template"
@@ -20,9 +26,11 @@ R"w2c_template(#define WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE 1
 R"w2c_template(#endif
 )w2c_template"
 R"w2c_template(
-#if WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE && WASM_RT_USE_MMAP && \
+#if WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE &&                         \
 )w2c_template"
-R"w2c_template(    IS_SINGLE_UNSHARED_DEFAULT32_MEMORY
+R"w2c_template(    ((WASM_RT_USE_MMAP && IS_SINGLE_UNSHARED_DEFAULT32_MEMORY) || \
+)w2c_template"
+R"w2c_template(     IS_SINGLE_UNSHARED_MEMORY64)
 )w2c_template"
 R"w2c_template(#define WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE_FOR_THIS_MODULE 1
 )w2c_template"
@@ -37,21 +45,21 @@ R"w2c_template(
 )w2c_template"
 R"w2c_template(// POSIX uses FS for TLS, GS is free
 )w2c_template"
-R"w2c_template(static inline void* wasm_rt_segue_read_base() {
+R"w2c_template(static inline uintptr_t wasm_rt_segue_read_base() {
 )w2c_template"
 R"w2c_template(  if (wasm_rt_fsgsbase_inst_supported) {
 )w2c_template"
-R"w2c_template(    return (void*)__builtin_ia32_rdgsbase64();
+R"w2c_template(    return (uintptr_t)__builtin_ia32_rdgsbase64();
 )w2c_template"
 R"w2c_template(  } else {
 )w2c_template"
-R"w2c_template(    return wasm_rt_syscall_get_segue_base();
+R"w2c_template(    return (uintptr_t)wasm_rt_syscall_get_segue_base();
 )w2c_template"
 R"w2c_template(  }
 )w2c_template"
 R"w2c_template(}
 )w2c_template"
-R"w2c_template(static inline void wasm_rt_segue_write_base(void* base) {
+R"w2c_template(static inline void wasm_rt_segue_write_base(uintptr_t base) {
 )w2c_template"
 R"w2c_template(#if WASM_RT_SEGUE_FREE_SEGMENT
 )w2c_template"
@@ -69,11 +77,11 @@ R"w2c_template(#endif
 R"w2c_template(
   if (wasm_rt_fsgsbase_inst_supported) {
 )w2c_template"
-R"w2c_template(    __builtin_ia32_wrgsbase64((uintptr_t)base);
+R"w2c_template(    __builtin_ia32_wrgsbase64(base);
 )w2c_template"
 R"w2c_template(  } else {
 )w2c_template"
-R"w2c_template(    wasm_rt_syscall_set_segue_base(base);
+R"w2c_template(    wasm_rt_syscall_set_segue_base((void*)base);
 )w2c_template"
 R"w2c_template(  }
 )w2c_template"
@@ -298,11 +306,55 @@ R"w2c_template(#endif
 R"w2c_template(
 // MEMCHECK_GENERAL can be used for any memory
 )w2c_template"
-R"w2c_template(#define MEMCHECK_GENERAL(mem, a, t) \
+R"w2c_template(#if WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE_FOR_THIS_MODULE
 )w2c_template"
-R"w2c_template(  WASM_RT_CHECK_BASE(mem);          \
+R"w2c_template(#define MEMCHECK_GENERAL(mem, local_memory_size, a, t)                      \
+)w2c_template"
+R"w2c_template(  WASM_RT_CHECK_BASE(mem);                                                  \
+)w2c_template"
+R"w2c_template(  if (UNLIKELY((uint64_t)sizeof(t) > (local_memory_size) ||                 \
+)w2c_template"
+R"w2c_template(               (uint64_t)(a) > (local_memory_size) - (uint64_t)sizeof(t)))  \
+)w2c_template"
+R"w2c_template(    TRAP(OOB);
+)w2c_template"
+R"w2c_template(#define MEMCHECK_GENERAL_OFF(mem, local_memory_size, a, off, t)              \
+)w2c_template"
+R"w2c_template(  WASM_RT_CHECK_BASE(mem);                                                   \
+)w2c_template"
+R"w2c_template(  if (UNLIKELY((uint64_t)(off) > UINT64_MAX - (uint64_t)sizeof(t) ||         \
+)w2c_template"
+R"w2c_template(               (uint64_t)(off) + (uint64_t)sizeof(t) > (local_memory_size) || \
+)w2c_template"
+R"w2c_template(               (uint64_t)(a) > (local_memory_size) -                         \
+)w2c_template"
+R"w2c_template(                   ((uint64_t)(off) + (uint64_t)sizeof(t))))                 \
+)w2c_template"
+R"w2c_template(    TRAP(OOB);
+)w2c_template"
+R"w2c_template(#else
+)w2c_template"
+R"w2c_template(#define MEMCHECK_GENERAL(mem, local_memory_size, a, t) \
+)w2c_template"
+R"w2c_template(  WASM_RT_CHECK_BASE(mem);                             \
 )w2c_template"
 R"w2c_template(  RANGE_CHECK(mem, a, sizeof(t));
+)w2c_template"
+R"w2c_template(#define MEMCHECK_GENERAL_OFF(mem, local_memory_size, a, off, t)       \
+)w2c_template"
+R"w2c_template(  WASM_RT_CHECK_BASE(mem);                                            \
+)w2c_template"
+R"w2c_template(  if (UNLIKELY((uint64_t)(off) > UINT64_MAX - (uint64_t)sizeof(t) ||  \
+)w2c_template"
+R"w2c_template(               (uint64_t)(off) + (uint64_t)sizeof(t) > (mem)->size || \
+)w2c_template"
+R"w2c_template(               (uint64_t)(a) > (mem)->size -                          \
+)w2c_template"
+R"w2c_template(                   ((uint64_t)(off) + (uint64_t)sizeof(t))))          \
+)w2c_template"
+R"w2c_template(    TRAP(OOB);
+)w2c_template"
+R"w2c_template(#endif
 )w2c_template"
 R"w2c_template(
 // When using guard pages, reads have to be immediately consumed so that OOB
@@ -311,9 +363,11 @@ R"w2c_template(// trap checks are applied in the right place, and not optimized 
 )w2c_template"
 R"w2c_template(// done using FORCE_READ_INT/FORCE_READ_FLOAT
 )w2c_template"
-R"w2c_template(#if WASM_RT_MEMCHECK_BOUNDS_CHECK || \
+R"w2c_template(#if WASM_RT_MEMCHECK_BOUNDS_CHECK ||                    \
 )w2c_template"
-R"w2c_template(    WASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION
+R"w2c_template(    WASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION || \
+)w2c_template"
+R"w2c_template(    IS_SINGLE_UNSHARED_MEMORY64
 )w2c_template"
 R"w2c_template(#define FORCE_READ_INT(var)
 )w2c_template"
@@ -460,64 +514,98 @@ R"w2c_template(    load_data(&(m).data[o], i, s); \
 R"w2c_template(  } while (0)
 )w2c_template"
 R"w2c_template(
-#define DEF_MEM_CHECKS0(name, shared, mem_type, ret_kw, return_type)         \
+#define DEF_MEM_CHECKS0(name, shared, mem_type, ret_kw, return_type)          \
 )w2c_template"
-R"w2c_template(  static inline return_type name##_default32(                                \
+R"w2c_template(  static inline return_type name##_default32(                                 \
 )w2c_template"
-R"w2c_template(      uint8_t* const wasm_rt_local_memory_base,                              \
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base,                               \
 )w2c_template"
-R"w2c_template(      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,    \
+R"w2c_template(      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,     \
 )w2c_template"
-R"w2c_template(      u64 addr) {                                                            \
+R"w2c_template(      u64 addr) {                                                             \
 )w2c_template"
-R"w2c_template(    MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);      \
+R"w2c_template(    MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);       \
 )w2c_template"
-R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);           \
+R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);            \
 )w2c_template"
-R"w2c_template(  }                                                                          \
+R"w2c_template(  }                                                                           \
 )w2c_template"
-R"w2c_template(  static inline return_type name(uint8_t* const wasm_rt_local_memory_base,   \
+R"w2c_template(  static inline return_type name(uint8_t* const wasm_rt_local_memory_base,    \
 )w2c_template"
-R"w2c_template(                                 uint64_t wasm_rt_local_memory_size,         \
+R"w2c_template(                                 uint64_t wasm_rt_local_memory_size,          \
 )w2c_template"
-R"w2c_template(                                 wasm_rt##shared##memory_t* mem, u64 addr) { \
+R"w2c_template(                                 wasm_rt##shared##memory_t* mem, u64 addr) {  \
 )w2c_template"
-R"w2c_template(    MEMCHECK_GENERAL(mem, addr, mem_type);                                   \
+R"w2c_template(    MEMCHECK_GENERAL(mem, wasm_rt_local_memory_size, addr, mem_type);         \
 )w2c_template"
-R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);           \
+R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);            \
+)w2c_template"
+R"w2c_template(  }                                                                           \
+)w2c_template"
+R"w2c_template(  static inline return_type name##_off(                                       \
+)w2c_template"
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base,                               \
+)w2c_template"
+R"w2c_template(      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,     \
+)w2c_template"
+R"w2c_template(      u64 addr, u64 offset) {                                                 \
+)w2c_template"
+R"w2c_template(    MEMCHECK_GENERAL_OFF(mem, wasm_rt_local_memory_size, addr, offset,        \
+)w2c_template"
+R"w2c_template(                         mem_type);                                           \
+)w2c_template"
+R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr + offset);   \
 )w2c_template"
 R"w2c_template(  }
 )w2c_template"
 R"w2c_template(
-#define DEF_MEM_CHECKS1(name, shared, mem_type, ret_kw, return_type,       \
+#define DEF_MEM_CHECKS1(name, shared, mem_type, ret_kw, return_type,        \
 )w2c_template"
-R"w2c_template(                        val_type1)                                         \
+R"w2c_template(                        val_type1)                                          \
 )w2c_template"
-R"w2c_template(  static inline return_type name##_default32(                              \
+R"w2c_template(  static inline return_type name##_default32(                               \
 )w2c_template"
-R"w2c_template(      uint8_t* const wasm_rt_local_memory_base,                            \
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base,                             \
 )w2c_template"
-R"w2c_template(      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,  \
+R"w2c_template(      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,   \
 )w2c_template"
-R"w2c_template(      u64 addr, val_type1 val1) {                                          \
+R"w2c_template(      u64 addr, val_type1 val1) {                                           \
 )w2c_template"
-R"w2c_template(    MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);    \
+R"w2c_template(    MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);     \
 )w2c_template"
-R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);   \
+R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);    \
 )w2c_template"
-R"w2c_template(  }                                                                        \
+R"w2c_template(  }                                                                         \
 )w2c_template"
-R"w2c_template(  static inline return_type name(uint8_t* const wasm_rt_local_memory_base, \
+R"w2c_template(  static inline return_type name(uint8_t* const wasm_rt_local_memory_base,  \
 )w2c_template"
-R"w2c_template(                                 uint64_t wasm_rt_local_memory_size,       \
+R"w2c_template(                                 uint64_t wasm_rt_local_memory_size,        \
 )w2c_template"
-R"w2c_template(                                 wasm_rt##shared##memory_t* mem, u64 addr, \
+R"w2c_template(                                 wasm_rt##shared##memory_t* mem, u64 addr,  \
 )w2c_template"
-R"w2c_template(                                 val_type1 val1) {                         \
+R"w2c_template(                                 val_type1 val1) {                          \
 )w2c_template"
-R"w2c_template(    MEMCHECK_GENERAL(mem, addr, mem_type);                                 \
+R"w2c_template(    MEMCHECK_GENERAL(mem, wasm_rt_local_memory_size, addr, mem_type);       \
 )w2c_template"
-R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);   \
+R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);    \
+)w2c_template"
+R"w2c_template(  }                                                                         \
+)w2c_template"
+R"w2c_template(  static inline return_type name##_off(                                     \
+)w2c_template"
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base,                             \
+)w2c_template"
+R"w2c_template(      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,   \
+)w2c_template"
+R"w2c_template(      u64 addr, u64 offset, val_type1 val1) {                               \
+)w2c_template"
+R"w2c_template(    MEMCHECK_GENERAL_OFF(mem, wasm_rt_local_memory_size, addr, offset,      \
+)w2c_template"
+R"w2c_template(                         mem_type);                                         \
+)w2c_template"
+R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr + offset,  \
+)w2c_template"
+R"w2c_template(                            val1);                                          \
 )w2c_template"
 R"w2c_template(  }
 )w2c_template"
@@ -548,9 +636,27 @@ R"w2c_template(                                 wasm_rt##shared##memory_t* mem, 
 )w2c_template"
 R"w2c_template(                                 val_type1 val1, val_type2 val2) {             \
 )w2c_template"
-R"w2c_template(    MEMCHECK_GENERAL(mem, addr, mem_type);                                     \
+R"w2c_template(    MEMCHECK_GENERAL(mem, wasm_rt_local_memory_size, addr, mem_type);          \
 )w2c_template"
 R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1, val2); \
+)w2c_template"
+R"w2c_template(  }                                                                            \
+)w2c_template"
+R"w2c_template(  static inline return_type name##_off(                                        \
+)w2c_template"
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base,                                \
+)w2c_template"
+R"w2c_template(      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,      \
+)w2c_template"
+R"w2c_template(      u64 addr, u64 offset, val_type1 val1, val_type2 val2) {                  \
+)w2c_template"
+R"w2c_template(    MEMCHECK_GENERAL_OFF(mem, wasm_rt_local_memory_size, addr, offset,         \
+)w2c_template"
+R"w2c_template(                         mem_type);                                            \
+)w2c_template"
+R"w2c_template(    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr + offset,     \
+)w2c_template"
+R"w2c_template(                            val1, val2);                                       \
 )w2c_template"
 R"w2c_template(  }
 )w2c_template"
