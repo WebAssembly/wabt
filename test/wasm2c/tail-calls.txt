@@ -131,8 +131,11 @@ static inline uint64_t wasm2c_bswap64(uint64_t value) {
 
 #include "wasm.h"
 // We can only use Segue for this module if it uses a single unshared,
-// default-page, 32-bit imported or exported memory.
-#if WASM_RT_USE_SEGUE && IS_SINGLE_UNSHARED_DEFAULT32_MEMORY
+// default-page 32-bit memory, or a single unshared, default-page 64-bit
+// memory when WASM_RT_SEGUE_FREE_SEGMENT is enabled.
+#if WASM_RT_USE_SEGUE &&                                             \
+    (IS_SINGLE_UNSHARED_DEFAULT32_MEMORY ||                          \
+     (IS_SINGLE_UNSHARED_MEMORY64 && WASM_RT_SEGUE_FREE_SEGMENT))
 #define WASM_RT_USE_SEGUE_FOR_THIS_MODULE 1
 #else
 #define WASM_RT_USE_SEGUE_FOR_THIS_MODULE 0
@@ -142,8 +145,9 @@ static inline uint64_t wasm2c_bswap64(uint64_t value) {
 #define WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE 1
 #endif
 
-#if WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE && WASM_RT_USE_MMAP && \
-    IS_SINGLE_UNSHARED_DEFAULT32_MEMORY
+#if WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE &&                         \
+    ((WASM_RT_USE_MMAP && IS_SINGLE_UNSHARED_DEFAULT32_MEMORY) || \
+     IS_SINGLE_UNSHARED_MEMORY64)
 #define WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE_FOR_THIS_MODULE 1
 #else
 #define WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE_FOR_THIS_MODULE 0
@@ -151,14 +155,14 @@ static inline uint64_t wasm2c_bswap64(uint64_t value) {
 
 #if WASM_RT_USE_SEGUE_FOR_THIS_MODULE
 // POSIX uses FS for TLS, GS is free
-static inline void* wasm_rt_segue_read_base() {
+static inline uintptr_t wasm_rt_segue_read_base() {
   if (wasm_rt_fsgsbase_inst_supported) {
-    return (void*)__builtin_ia32_rdgsbase64();
+    return (uintptr_t)__builtin_ia32_rdgsbase64();
   } else {
-    return wasm_rt_syscall_get_segue_base();
+    return (uintptr_t)wasm_rt_syscall_get_segue_base();
   }
 }
-static inline void wasm_rt_segue_write_base(void* base) {
+static inline void wasm_rt_segue_write_base(uintptr_t base) {
 #if WASM_RT_SEGUE_FREE_SEGMENT
   if (wasm_rt_last_segment_val == base) {
     return;
@@ -168,9 +172,9 @@ static inline void wasm_rt_segue_write_base(void* base) {
 #endif
 
   if (wasm_rt_fsgsbase_inst_supported) {
-    __builtin_ia32_wrgsbase64((uintptr_t)base);
+    __builtin_ia32_wrgsbase64(base);
   } else {
-    wasm_rt_syscall_set_segue_base(base);
+    wasm_rt_syscall_set_segue_base((void*)base);
   }
 }
 #define MEM_ADDR_MEMOP(mem, addr) ((uint8_t __seg_gs*)(uintptr_t)addr)
@@ -290,15 +294,38 @@ static inline uint64_t checked_add_u64(uint64_t a, uint64_t b) {
 #endif
 
 // MEMCHECK_GENERAL can be used for any memory
-#define MEMCHECK_GENERAL(mem, a, t) \
-  WASM_RT_CHECK_BASE(mem);          \
+#if WASM_RT_USE_LOCAL_MEMORY_BASE_SIZE_FOR_THIS_MODULE
+#define MEMCHECK_GENERAL(mem, local_memory_size, a, t)                      \
+  WASM_RT_CHECK_BASE(mem);                                                  \
+  if (UNLIKELY((uint64_t)sizeof(t) > (local_memory_size) ||                 \
+               (uint64_t)(a) > (local_memory_size) - (uint64_t)sizeof(t)))  \
+    TRAP(OOB);
+#define MEMCHECK_GENERAL_OFF(mem, local_memory_size, a, off, t)              \
+  WASM_RT_CHECK_BASE(mem);                                                   \
+  if (UNLIKELY((uint64_t)(off) > UINT64_MAX - (uint64_t)sizeof(t) ||         \
+               (uint64_t)(off) + (uint64_t)sizeof(t) > (local_memory_size) || \
+               (uint64_t)(a) > (local_memory_size) -                         \
+                   ((uint64_t)(off) + (uint64_t)sizeof(t))))                 \
+    TRAP(OOB);
+#else
+#define MEMCHECK_GENERAL(mem, local_memory_size, a, t) \
+  WASM_RT_CHECK_BASE(mem);                             \
   RANGE_CHECK(mem, a, sizeof(t));
+#define MEMCHECK_GENERAL_OFF(mem, local_memory_size, a, off, t)       \
+  WASM_RT_CHECK_BASE(mem);                                            \
+  if (UNLIKELY((uint64_t)(off) > UINT64_MAX - (uint64_t)sizeof(t) ||  \
+               (uint64_t)(off) + (uint64_t)sizeof(t) > (mem)->size || \
+               (uint64_t)(a) > (mem)->size -                          \
+                   ((uint64_t)(off) + (uint64_t)sizeof(t))))          \
+    TRAP(OOB);
+#endif
 
 // When using guard pages, reads have to be immediately consumed so that OOB
 // trap checks are applied in the right place, and not optimized away. This is
 // done using FORCE_READ_INT/FORCE_READ_FLOAT
-#if WASM_RT_MEMCHECK_BOUNDS_CHECK || \
-    WASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION
+#if WASM_RT_MEMCHECK_BOUNDS_CHECK ||                    \
+    WASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION || \
+    IS_SINGLE_UNSHARED_MEMORY64
 #define FORCE_READ_INT(var)
 #define FORCE_READ_FLOAT(var)
 #elif (defined(__GNUC__) || defined(__clang__)) && WASM_RT_MEMCHECK_GUARD_PAGES
@@ -375,36 +402,53 @@ static inline void load_data(u8* dest, const u8* src, size_t n) {
     load_data(&(m).data[o], i, s); \
   } while (0)
 
-#define DEF_MEM_CHECKS0(name, shared, mem_type, ret_kw, return_type)         \
-  static inline return_type name##_default32(                                \
-      uint8_t* const wasm_rt_local_memory_base,                              \
-      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,    \
-      u64 addr) {                                                            \
-    MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);      \
-    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);           \
-  }                                                                          \
-  static inline return_type name(uint8_t* const wasm_rt_local_memory_base,   \
-                                 uint64_t wasm_rt_local_memory_size,         \
-                                 wasm_rt##shared##memory_t* mem, u64 addr) { \
-    MEMCHECK_GENERAL(mem, addr, mem_type);                                   \
-    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);           \
+#define DEF_MEM_CHECKS0(name, shared, mem_type, ret_kw, return_type)          \
+  static inline return_type name##_default32(                                 \
+      uint8_t* const wasm_rt_local_memory_base,                               \
+      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,     \
+      u64 addr) {                                                             \
+    MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);       \
+    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);            \
+  }                                                                           \
+  static inline return_type name(uint8_t* const wasm_rt_local_memory_base,    \
+                                 uint64_t wasm_rt_local_memory_size,          \
+                                 wasm_rt##shared##memory_t* mem, u64 addr) {  \
+    MEMCHECK_GENERAL(mem, wasm_rt_local_memory_size, addr, mem_type);         \
+    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr);            \
+  }                                                                           \
+  static inline return_type name##_off(                                       \
+      uint8_t* const wasm_rt_local_memory_base,                               \
+      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,     \
+      u64 addr, u64 offset) {                                                 \
+    MEMCHECK_GENERAL_OFF(mem, wasm_rt_local_memory_size, addr, offset,        \
+                         mem_type);                                           \
+    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr + offset);   \
   }
 
-#define DEF_MEM_CHECKS1(name, shared, mem_type, ret_kw, return_type,       \
-                        val_type1)                                         \
-  static inline return_type name##_default32(                              \
-      uint8_t* const wasm_rt_local_memory_base,                            \
-      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,  \
-      u64 addr, val_type1 val1) {                                          \
-    MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);    \
-    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);   \
-  }                                                                        \
-  static inline return_type name(uint8_t* const wasm_rt_local_memory_base, \
-                                 uint64_t wasm_rt_local_memory_size,       \
-                                 wasm_rt##shared##memory_t* mem, u64 addr, \
-                                 val_type1 val1) {                         \
-    MEMCHECK_GENERAL(mem, addr, mem_type);                                 \
-    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);   \
+#define DEF_MEM_CHECKS1(name, shared, mem_type, ret_kw, return_type,        \
+                        val_type1)                                          \
+  static inline return_type name##_default32(                               \
+      uint8_t* const wasm_rt_local_memory_base,                             \
+      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,   \
+      u64 addr, val_type1 val1) {                                           \
+    MEMCHECK_DEFAULT32(mem, wasm_rt_local_memory_size, addr, mem_type);     \
+    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);    \
+  }                                                                         \
+  static inline return_type name(uint8_t* const wasm_rt_local_memory_base,  \
+                                 uint64_t wasm_rt_local_memory_size,        \
+                                 wasm_rt##shared##memory_t* mem, u64 addr,  \
+                                 val_type1 val1) {                          \
+    MEMCHECK_GENERAL(mem, wasm_rt_local_memory_size, addr, mem_type);       \
+    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1);    \
+  }                                                                         \
+  static inline return_type name##_off(                                     \
+      uint8_t* const wasm_rt_local_memory_base,                             \
+      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,   \
+      u64 addr, u64 offset, val_type1 val1) {                               \
+    MEMCHECK_GENERAL_OFF(mem, wasm_rt_local_memory_size, addr, offset,      \
+                         mem_type);                                         \
+    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr + offset,  \
+                            val1);                                          \
   }
 
 #define DEF_MEM_CHECKS2(name, shared, mem_type, ret_kw, return_type,           \
@@ -420,8 +464,17 @@ static inline void load_data(u8* dest, const u8* src, size_t n) {
                                  uint64_t wasm_rt_local_memory_size,           \
                                  wasm_rt##shared##memory_t* mem, u64 addr,     \
                                  val_type1 val1, val_type2 val2) {             \
-    MEMCHECK_GENERAL(mem, addr, mem_type);                                     \
+    MEMCHECK_GENERAL(mem, wasm_rt_local_memory_size, addr, mem_type);          \
     ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr, val1, val2); \
+  }                                                                            \
+  static inline return_type name##_off(                                        \
+      uint8_t* const wasm_rt_local_memory_base,                                \
+      uint64_t wasm_rt_local_memory_size, wasm_rt##shared##memory_t* mem,      \
+      u64 addr, u64 offset, val_type1 val1, val_type2 val2) {                  \
+    MEMCHECK_GENERAL_OFF(mem, wasm_rt_local_memory_size, addr, offset,         \
+                         mem_type);                                            \
+    ret_kw name##_unchecked(wasm_rt_local_memory_base, mem, addr + offset,     \
+                            val1, val2);                                       \
   }
 
 #define DEFINE_LOAD(name, t1, t2, t3, force_read)                             \

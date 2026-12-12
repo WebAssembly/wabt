@@ -415,6 +415,7 @@ class CWriter {
   void WriteFuncRefWrappers();
   void WriteElemTableInit(bool, const ElemSegment*, const Table*);
   bool IsSingleUnsharedDefault32Memory();
+  bool IsSingleUnsharedMemory64();
   bool IsSingleUnsharedMemory();
   void WriteLocalMemoryBaseSizeDeclaration();
   void RefreshLocalMemorySize();
@@ -1599,6 +1600,8 @@ void CWriter::WriteSourceTop() {
 
   if (IsSingleUnsharedDefault32Memory()) {
     Write("#define IS_SINGLE_UNSHARED_DEFAULT32_MEMORY 1", Newline());
+  } else if (IsSingleUnsharedMemory64()) {
+    Write("#define IS_SINGLE_UNSHARED_MEMORY64 1", Newline());
   }
 
   Write(s_source_declarations, Newline());
@@ -2406,8 +2409,9 @@ void CWriter::WriteElemInitializerDecls() {
 }
 
 void CWriter::WriteFuncRefWrapper(const Func* func) {
+  const bool install_segue = !IsImport(func->name) && IsSingleUnsharedMemory();
   Write("static ", func->decl.sig.result_types, " ", WrapperRef(func->name));
-  Write("(void *instance");
+  Write(install_segue ? "(void *raw_instance" : "(void *instance");
   if (func->GetNumParams() != 0) {
     Indent(4);
     for (Index i = 0; i < func->GetNumParams(); ++i) {
@@ -2421,8 +2425,6 @@ void CWriter::WriteFuncRefWrapper(const Func* func) {
     Dedent(4);
   }
   Write(") ", OpenBrace());
-  Write("return ");
-  Write(ExternalRef(ModuleFieldType::Func, func->name));
 
   std::string target_module_name;
   if (IsImport(func->name)) {
@@ -2433,7 +2435,19 @@ void CWriter::WriteFuncRefWrapper(const Func* func) {
     target_module_name = ModuleInstanceTypeName();
   }
 
-  Write("((struct ", target_module_name, "*) instance");
+  if (install_segue) {
+    Write(target_module_name, "* instance = (", target_module_name,
+          "*)raw_instance;", Newline());
+    NonIndented([&] { Write("#if WASM_RT_SEGUE_FREE_SEGMENT", Newline()); });
+    InstallSegueBase(module_->memories[0], false /* save_old_value */);
+    NonIndented([&] { Write("#endif", Newline()); });
+    Write("return ", ExternalRef(ModuleFieldType::Func, func->name),
+          "(instance");
+  } else {
+    Write("return ", ExternalRef(ModuleFieldType::Func, func->name),
+          "((struct ", target_module_name, "*) instance");
+  }
+
   if (func->GetNumParams() != 0) {
     Indent(4);
     for (Index i = 0; i < func->GetNumParams(); ++i) {
@@ -2621,40 +2635,72 @@ void CWriter::WriteElemTableInit(bool active_initialization,
   Write(");", Newline());
 }
 
-bool CWriter::IsSingleUnsharedDefault32Memory() {
+bool CWriter::IsSingleUnsharedMemory() {
   return module_->memories.size() == 1 &&
          !module_->memories[0]->page_limits.is_shared &&
-         module_->memories[0]->page_size == WABT_DEFAULT_PAGE_SIZE &&
+         module_->memories[0]->page_size == WABT_DEFAULT_PAGE_SIZE;
+}
+
+bool CWriter::IsSingleUnsharedDefault32Memory() {
+  return IsSingleUnsharedMemory() &&
          !module_->memories[0]->page_limits.is_64;
 }
 
+bool CWriter::IsSingleUnsharedMemory64() {
+  return IsSingleUnsharedMemory() &&
+         module_->memories[0]->page_limits.is_64;
+}
+
 void CWriter::WriteLocalMemoryBaseSizeDeclaration() {
-  Write("uint8_t* const wasm_rt_local_memory_base = ");
-  if (IsSingleUnsharedDefault32Memory()) {
+  if (IsSingleUnsharedMemory64()) {
     const Memory* memory = module_->memories[0];
-    Write("(", ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
-          ")->data");
+    Write("uint8_t* wasm_rt_local_memory_base = (",
+          ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ")->data;", Newline(),
+          "uint64_t wasm_rt_local_memory_size = (",
+          ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ")->size;", Newline());
   } else {
-    Write("NULL");
+    Write("uint8_t* const wasm_rt_local_memory_base = ");
+    if (IsSingleUnsharedDefault32Memory()) {
+      const Memory* memory = module_->memories[0];
+      Write("(", ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+            ")->data");
+    } else {
+      Write("NULL");
+    }
+    Write(";", Newline(), "uint64_t wasm_rt_local_memory_size = ");
+    if (IsSingleUnsharedDefault32Memory()) {
+      const Memory* memory = module_->memories[0];
+      Write("(", ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+            ")->size");
+    } else {
+      Write("0");
+    }
+    Write(";", Newline());
   }
-  Write(";", Newline(), "uint64_t wasm_rt_local_memory_size = ");
-  if (IsSingleUnsharedDefault32Memory()) {
-    const Memory* memory = module_->memories[0];
-    Write("(", ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
-          ")->size");
-  } else {
-    Write("0");
-  }
-  Write(";", Newline(), "(void)wasm_rt_local_memory_base;", Newline(),
+  Write("(void)wasm_rt_local_memory_base;", Newline(),
         "(void)wasm_rt_local_memory_size;", Newline());
 }
 
 void CWriter::RefreshLocalMemorySize() {
   if (IsSingleUnsharedDefault32Memory()) {
-    const Memory* memory = module_->memories[0];
+    Memory* memory = module_->memories[0];
     Write("wasm_rt_local_memory_size = (",
           ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
           ")->size;", Newline());
+    NonIndented([&] { Write("#if WASM_RT_SEGUE_FREE_SEGMENT", Newline()); });
+    InstallSegueBase(memory, false /* save_old_value */);
+    NonIndented([&] { Write("#endif", Newline()); });
+  } else if (IsSingleUnsharedMemory64()) {
+    Memory* memory = module_->memories[0];
+    Write("wasm_rt_local_memory_base = (",
+          ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ")->data;", Newline(),
+          "wasm_rt_local_memory_size = (",
+          ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ")->size;", Newline());
+    InstallSegueBase(memory, false /* save_old_value */);
   }
 }
 
@@ -2663,12 +2709,13 @@ void CWriter::InstallSegueBase(Memory* memory, bool save_old_value) {
       [&] { Write("#if WASM_RT_USE_SEGUE_FOR_THIS_MODULE", Newline()); });
   if (save_old_value) {
     NonIndented([&] { Write("#if !WASM_RT_SEGUE_FREE_SEGMENT", Newline()); });
-    Write("void* segue_saved_base = wasm_rt_segue_read_base();", Newline());
+    Write("uintptr_t segue_saved_base = wasm_rt_segue_read_base();", Newline());
     NonIndented([&] { Write("#endif", Newline()); });
   }
   auto primary_memory =
       ExternalInstanceRef(ModuleFieldType::Memory, memory->name);
-  Write("wasm_rt_segue_write_base(", primary_memory, ".data);", Newline());
+  Write("wasm_rt_segue_write_base((uintptr_t)(", primary_memory, ".data));",
+        Newline());
   NonIndented([&] { Write("#endif", Newline()); });
 }
 
@@ -2757,7 +2804,7 @@ void CWriter::WriteExports(CWriterPhase kind) {
     switch (export_->kind) {
       case ExternalKind::Func: {
         Write(OpenBrace());
-        if (IsSingleUnsharedDefault32Memory()) {
+        if (IsSingleUnsharedMemory()) {
           InstallSegueBase(module_->memories[0], true /* save_old_value */);
         }
         auto num_results = func_->GetNumResults();
@@ -2776,7 +2823,7 @@ void CWriter::WriteExports(CWriterPhase kind) {
           Write("instance");
         }
         WriteParamSymbols(index_to_name);
-        if (IsSingleUnsharedDefault32Memory()) {
+        if (IsSingleUnsharedMemory()) {
           RestoreSegueBase();
         }
         if (num_results > 0) {
@@ -2880,7 +2927,7 @@ void CWriter::WriteInit() {
   }
   if (!module_->memories.empty()) {
     Write("init_memories(instance);", Newline());
-    if (IsSingleUnsharedDefault32Memory()) {
+    if (IsSingleUnsharedMemory()) {
       InstallSegueBase(module_->memories[0], true /* save_old_value */);
     }
   }
@@ -2904,7 +2951,7 @@ void CWriter::WriteInit() {
     Write(Newline());
   }
 
-  if (IsSingleUnsharedDefault32Memory()) {
+  if (IsSingleUnsharedMemory()) {
     RestoreSegueBase();
   }
   Write(CloseBrace(), Newline());
@@ -3305,6 +3352,11 @@ void CWriter::WriteTailCallee(const Func& func) {
   WriteTailCallAsserts(func.decl.sig);
   Write(ModuleInstanceTypeName(), "* instance = *instance_ptr;", Newline());
   WriteLocalMemoryBaseSizeDeclaration();
+  if (IsSingleUnsharedMemory()) {
+    NonIndented([&] { Write("#if WASM_RT_SEGUE_FREE_SEGMENT", Newline()); });
+    InstallSegueBase(module_->memories[0], false /* save_old_value */);
+    NonIndented([&] { Write("#endif", Newline()); });
+  }
 
   std::vector<std::string> index_to_name;
   MakeTypeBindingReverseMapping(func.GetNumParamsAndLocals(), func.bindings,
@@ -5449,11 +5501,19 @@ void CWriter::Write(const LoadExpr& expr) {
   func = GetMemoryAPIString(*memory, func);
 
   Type result_type = expr.opcode.GetResultType();
-  Write(StackVar(0, result_type), " = ", func,
-        "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
-  Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
-  WriteMemoryAddress(0, memory, expr.offset);
-  Write(");", Newline());
+  if (memory->page_limits.is_64 && !memory->page_limits.is_shared &&
+      expr.offset != 0) {
+    Write(StackVar(0, result_type), " = ", func,
+          "_off(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ", (u64)(", StackVar(0), "), ", expr.offset, "ull);", Newline());
+  } else {
+    Write(StackVar(0, result_type), " = ", func,
+          "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+    WriteMemoryAddress(0, memory, expr.offset);
+    Write(");", Newline());
+  }
   DropTypes(1);
   PushType(result_type);
 }
@@ -5481,10 +5541,18 @@ void CWriter::Write(const StoreExpr& expr) {
   Memory* memory = module_->memories[module_->GetMemoryIndex(expr.memidx)];
   func = GetMemoryAPIString(*memory, func);
 
-  Write(func, "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
-  Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
-  WriteMemoryAddress(1, memory, expr.offset);
-  Write(", ", StackVar(0), ");", Newline());
+  if (memory->page_limits.is_64 && !memory->page_limits.is_shared &&
+      expr.offset != 0) {
+    Write(func, "_off(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ", (u64)(", StackVar(1), "), ", expr.offset, "ull, ", StackVar(0),
+          ");", Newline());
+  } else {
+    Write(func, "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+    WriteMemoryAddress(1, memory, expr.offset);
+    Write(", ", StackVar(0), ");", Newline());
+  }
   DropTypes(2);
 }
 
@@ -5953,12 +6021,21 @@ void CWriter::Write(const SimdLoadLaneExpr& expr) {
   // clang-format on
   Memory* memory = module_->memories[module_->GetMemoryIndex(expr.memidx)];
   Type result_type = expr.opcode.GetResultType();
-  Write(StackVar(1, result_type), " = ", func, expr.val,
-        "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
-  Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
-  WriteMemoryAddress(1, memory, expr.offset);
-  Write(", ", StackVar(0));
-  Write(");", Newline());
+  if (memory->page_limits.is_64 && !memory->page_limits.is_shared &&
+      expr.offset != 0) {
+    Write(StackVar(1, result_type), " = ", func, expr.val,
+          "_off(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ", (u64)(", StackVar(1), "), ", expr.offset, "ull, ", StackVar(0),
+          ");", Newline());
+  } else {
+    Write(StackVar(1, result_type), " = ", func, expr.val,
+          "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+    WriteMemoryAddress(1, memory, expr.offset);
+    Write(", ", StackVar(0));
+    Write(");", Newline());
+  }
 
   DropTypes(2);
   PushType(result_type);
@@ -5978,12 +6055,21 @@ void CWriter::Write(const SimdStoreLaneExpr& expr) {
   // clang-format on
   Memory* memory = module_->memories[module_->GetMemoryIndex(expr.memidx)];
 
-  Write(func, expr.val,
-        "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
-  Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
-  WriteMemoryAddress(1, memory, expr.offset);
-  Write(", ", StackVar(0));
-  Write(");", Newline());
+  if (memory->page_limits.is_64 && !memory->page_limits.is_shared &&
+      expr.offset != 0) {
+    Write(func, expr.val,
+          "_off(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ", (u64)(", StackVar(1), "), ", expr.offset, "ull, ", StackVar(0),
+          ");", Newline());
+  } else {
+    Write(func, expr.val,
+          "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+    WriteMemoryAddress(1, memory, expr.offset);
+    Write(", ", StackVar(0));
+    Write(");", Newline());
+  }
 
   DropTypes(2);
 }
@@ -6022,11 +6108,19 @@ void CWriter::Write(const LoadSplatExpr& expr) {
   }
   // clang-format on
   Type result_type = expr.opcode.GetResultType();
-  Write(StackVar(0, result_type), " = ", func,
-        "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
-  Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
-  WriteMemoryAddress(0, memory, expr.offset);
-  Write(");", Newline());
+  if (memory->page_limits.is_64 && !memory->page_limits.is_shared &&
+      expr.offset != 0) {
+    Write(StackVar(0, result_type), " = ", func,
+          "_off(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ", (u64)(", StackVar(0), "), ", expr.offset, "ull);", Newline());
+  } else {
+    Write(StackVar(0, result_type), " = ", func,
+          "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+    WriteMemoryAddress(0, memory, expr.offset);
+    Write(");", Newline());
+  }
 
   DropTypes(1);
   PushType(result_type);
@@ -6046,11 +6140,19 @@ void CWriter::Write(const LoadZeroExpr& expr) {
   // clang-format on
 
   Type result_type = expr.opcode.GetResultType();
-  Write(StackVar(0, result_type), " = ", func,
-        "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
-  Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
-  WriteMemoryAddress(0, memory, expr.offset);
-  Write(");", Newline());
+  if (memory->page_limits.is_64 && !memory->page_limits.is_shared &&
+      expr.offset != 0) {
+    Write(StackVar(0, result_type), " = ", func,
+          "_off(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
+          ", (u64)(", StackVar(0), "), ", expr.offset, "ull);", Newline());
+  } else {
+    Write(StackVar(0, result_type), " = ", func,
+          "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+    Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+    WriteMemoryAddress(0, memory, expr.offset);
+    Write(");", Newline());
+  }
 
   DropTypes(1);
   PushType(result_type);
