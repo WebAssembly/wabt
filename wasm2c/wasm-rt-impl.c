@@ -68,7 +68,7 @@ bool wasm_rt_fsgsbase_inst_supported = false;
 #endif
 
 #if WASM_RT_SEGUE_FREE_SEGMENT
-WASM_RT_THREAD_LOCAL void* wasm_rt_last_segment_val = NULL;
+WASM_RT_THREAD_LOCAL uintptr_t wasm_rt_last_segment_val = 0;
 #endif
 
 #if WASM_RT_STACK_DEPTH_COUNT
