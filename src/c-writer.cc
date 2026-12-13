@@ -25,10 +25,13 @@
 #include <map>
 #include <set>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "wabt/cast.h"
 #include "wabt/common.h"
+#include "wabt/expr-visitor.h"
 #include "wabt/ir.h"
 #include "wabt/literal.h"
 #include "wabt/sha256.h"
@@ -414,6 +417,9 @@ class CWriter {
   void WriteElemInitializers();
   void WriteFuncRefWrappers();
   void WriteElemTableInit(bool, const ElemSegment*, const Table*);
+  void AnalyzeStaticImmutableTables();
+  bool IsStaticImmutableTable(const Table*) const;
+  bool IsElemSegmentStaticOnly(const ElemSegment*) const;
   bool IsSingleUnsharedDefault32Memory();
   bool IsSingleUnsharedMemory();
   void WriteLocalMemoryBaseSizeDeclaration();
@@ -544,6 +550,19 @@ class CWriter {
   SymbolSet func_includes_;
 
   std::vector<std::string> unique_func_type_names_;
+  std::vector<uint16_t> unique_func_type_ids_;
+
+  struct StaticTableInfo {
+    uint32_t size = 0;
+    std::string types_sym;
+    std::string funcs_sym;
+    std::string tc_sym;
+    bool has_tailcall_entries = false;
+    std::vector<uint16_t> type_ids;
+    std::vector<const Func*> funcs;
+  };
+  std::unordered_map<const Table*, StaticTableInfo> static_tables_;
+  std::unordered_set<const Func*> wrapper_needed_funcs_;
 
   std::function<std::vector<size_t>(std::vector<Func*>::const_iterator,
                                     std::vector<Func*>::const_iterator,
@@ -2144,7 +2163,8 @@ void CWriter::WriteModuleInstance() {
 
   // C forbids an empty struct
   if (module_->globals.empty() && module_->memories.empty() &&
-      module_->tables.empty() && import_func_module_set_.empty()) {
+      module_->tables.size() == static_tables_.size() &&
+      import_func_module_set_.empty()) {
     Write("char dummy_member;", Newline());
   }
 
@@ -2209,7 +2229,7 @@ void CWriter::WriteTables() {
   Index table_index = 0;
   for (const Table* table : module_->tables) {
     bool is_import = table_index < module_->num_table_imports;
-    if (!is_import) {
+    if (!is_import && !IsStaticImmutableTable(table)) {
       WriteTable(DefineInstanceMemberName(ModuleFieldType::Table, table->name),
                  table->elem_type);
       Write(Newline());
@@ -2381,13 +2401,234 @@ void CWriter::WriteElemInstances() {
   }
 }
 
+bool CWriter::IsStaticImmutableTable(const Table* table) const {
+  return static_tables_.find(table) != static_tables_.end();
+}
+
+bool CWriter::IsElemSegmentStaticOnly(const ElemSegment* seg) const {
+  if (seg->kind != SegmentKind::Active) {
+    return false;
+  }
+  const Table* table = module_->GetTable(seg->table_var);
+  return IsStaticImmutableTable(table);
+}
+
+void CWriter::AnalyzeStaticImmutableTables() {
+  unique_func_type_ids_.clear();
+  static_tables_.clear();
+  wrapper_needed_funcs_.clear();
+
+  if (module_->tables.size() <= module_->num_table_imports ||
+      module_->types.empty()) {
+    return;
+  }
+
+  // Assign compact canonical uint16_t type IDs matching WriteFuncTypes().
+  // Reserve 0xFFFF exclusively for null/uninitialized table slots.
+  std::unordered_map<std::string, uint16_t> type_id_map;
+  std::string serialized_type;
+  uint32_t next_type_id = 0;
+  unique_func_type_ids_.reserve(module_->types.size());
+  for (const TypeEntry* type : module_->types) {
+    SerializeFuncType(*cast<FuncType>(type), serialized_type);
+    auto it = type_id_map.find(serialized_type);
+    if (it != type_id_map.end()) {
+      unique_func_type_ids_.push_back(it->second);
+    } else {
+      if (next_type_id >= 0xFFFFu) {
+        unique_func_type_ids_.clear();
+        return;
+      }
+      uint16_t id = static_cast<uint16_t>(next_type_id++);
+      type_id_map.emplace(serialized_type, id);
+      unique_func_type_ids_.push_back(id);
+    }
+  }
+
+  std::unordered_set<const Table*> disqualified;
+  // Imported or exported tables may be inspected/mutated externally.
+  for (Index i = 0; i < module_->num_table_imports; ++i) {
+    disqualified.insert(module_->tables[i]);
+  }
+  for (const Export* exp : module_->exports) {
+    if (exp->kind == ExternalKind::Table) {
+      disqualified.insert(module_->GetTable(exp->var));
+    }
+  }
+
+  // Walk every expression in every defined function to find any table
+  // mutation/inspection instruction and any code-level ref.func.
+  struct TableScanDelegate : ExprVisitor::DelegateNop {
+    const Module* mod;
+    std::unordered_set<const Table*>* disqualified;
+    std::unordered_set<const Func*>* wrapper_funcs;
+
+    Result OnTableGrowExpr(TableGrowExpr* e) override {
+      disqualified->insert(mod->GetTable(e->var));
+      return Result::Ok;
+    }
+    Result OnTableSetExpr(TableSetExpr* e) override {
+      disqualified->insert(mod->GetTable(e->var));
+      return Result::Ok;
+    }
+    Result OnTableFillExpr(TableFillExpr* e) override {
+      disqualified->insert(mod->GetTable(e->var));
+      return Result::Ok;
+    }
+    Result OnTableCopyExpr(TableCopyExpr* e) override {
+      disqualified->insert(mod->GetTable(e->dst_table));
+      disqualified->insert(mod->GetTable(e->src_table));
+      return Result::Ok;
+    }
+    Result OnTableInitExpr(TableInitExpr* e) override {
+      disqualified->insert(mod->GetTable(e->table_index));
+      return Result::Ok;
+    }
+    Result OnTableGetExpr(TableGetExpr* e) override {
+      disqualified->insert(mod->GetTable(e->var));
+      return Result::Ok;
+    }
+    Result OnTableSizeExpr(TableSizeExpr* e) override {
+      disqualified->insert(mod->GetTable(e->var));
+      return Result::Ok;
+    }
+    Result OnRefFuncExpr(RefFuncExpr* e) override {
+      wrapper_funcs->insert(mod->GetFunc(e->var));
+      return Result::Ok;
+    }
+  };
+
+  TableScanDelegate delegate;
+  delegate.mod = module_;
+  delegate.disqualified = &disqualified;
+  delegate.wrapper_funcs = &wrapper_needed_funcs_;
+  ExprVisitor visitor(&delegate);
+  for (Index i = module_->num_func_imports; i < module_->funcs.size(); ++i) {
+    (void)visitor.VisitFunc(const_cast<Func*>(module_->funcs[i]));
+  }
+  for (const Global* global : module_->globals) {
+    (void)visitor.VisitExprList(const_cast<ExprList&>(global->init_expr));
+  }
+
+  // Evaluate each candidate private funcref table's static contents.
+  for (Index ti = module_->num_table_imports; ti < module_->tables.size();
+       ++ti) {
+    const Table* table = module_->tables[ti];
+    if (disqualified.count(table)) {
+      continue;
+    }
+    if (table->elem_type != Type::FuncRef) {
+      continue;
+    }
+    if (table->elem_limits.initial == 0 ||
+        table->elem_limits.initial > 1048576u) {
+      continue;
+    }
+
+    StaticTableInfo info;
+    info.size = static_cast<uint32_t>(table->elem_limits.initial);
+    info.types_sym = std::string(kGlobalSymbolPrefix) + module_prefix_ +
+                     "_static_types_" + std::to_string(ti);
+    info.funcs_sym = std::string(kGlobalSymbolPrefix) + module_prefix_ +
+                     "_static_funcs_" + std::to_string(ti);
+    info.tc_sym = std::string(kGlobalSymbolPrefix) + module_prefix_ +
+                  "_static_tc_" + std::to_string(ti);
+    info.type_ids.assign(info.size, 0xFFFFu);
+    info.funcs.assign(info.size, nullptr);
+
+    bool ok = true;
+    for (const ElemSegment* seg : module_->elem_segments) {
+      if (seg->kind != SegmentKind::Active) {
+        continue;
+      }
+      if (module_->GetTable(seg->table_var) != table) {
+        continue;
+      }
+      if (seg->offset.size() != 1 ||
+          seg->offset.front().type() != ExprType::Const) {
+        ok = false;
+        break;
+      }
+      const Const& c = cast<ConstExpr>(&seg->offset.front())->const_;
+      uint64_t offset = 0;
+      if (c.type() == Type::I32) {
+        offset = c.u32();
+      } else if (c.type() == Type::I64) {
+        offset = c.u64();
+      } else {
+        ok = false;
+        break;
+      }
+      // If active segment initialization would trap out-of-bounds at runtime,
+      // keep the normal runtime table so instantiation traps per Wasm spec.
+      if (offset > info.size || seg->elem_exprs.size() > info.size - offset) {
+        ok = false;
+        break;
+      }
+      for (size_t j = 0; j < seg->elem_exprs.size(); ++j) {
+        if (seg->elem_exprs[j].size() != 1) {
+          ok = false;
+          break;
+        }
+        const Expr& ex = seg->elem_exprs[j].front();
+        if (ex.type() == ExprType::RefNull) {
+          info.type_ids[offset + j] = 0xFFFFu;
+          info.funcs[offset + j] = nullptr;
+        } else if (ex.type() == ExprType::RefFunc) {
+          Index fidx = module_->GetFuncIndex(cast<RefFuncExpr>(&ex)->var);
+          if (fidx < module_->num_func_imports) {
+            // Imported function requires a distinct module_instance pointer.
+            ok = false;
+            break;
+          }
+          const Func* fn = module_->funcs[fidx];
+          const FuncType* ft = module_->GetFuncType(fn->decl.type_var);
+          info.type_ids[offset + j] =
+              unique_func_type_ids_.at(module_->GetFuncTypeIndex(ft->sig));
+          info.funcs[offset + j] = fn;
+          if (options_.features.tail_call_enabled() &&
+              fn->features_used.tailcall) {
+            info.has_tailcall_entries = true;
+          }
+        } else {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) {
+        break;
+      }
+    }
+
+    if (ok) {
+      static_tables_.emplace(table, std::move(info));
+    }
+  }
+
+  // Any elem segment NOT exclusively initializing a static table still needs
+  // funcref wrappers for its RefFunc entries.
+  for (const ElemSegment* seg : module_->elem_segments) {
+    if (IsElemSegmentStaticOnly(seg)) {
+      continue;
+    }
+    for (const ExprList& elem_expr : seg->elem_exprs) {
+      if (elem_expr.size() == 1 &&
+          elem_expr.front().type() == ExprType::RefFunc) {
+        wrapper_needed_funcs_.insert(
+            module_->GetFunc(cast<RefFuncExpr>(&elem_expr.front())->var));
+      }
+    }
+  }
+}
+
 void CWriter::WriteElemInitializerDecls() {
   if (module_->tables.empty()) {
     return;
   }
 
   for (const ElemSegment* elem_segment : module_->elem_segments) {
-    if (elem_segment->elem_exprs.empty()) {
+    if (elem_segment->elem_exprs.empty() ||
+        IsElemSegmentStaticOnly(elem_segment)) {
       continue;
     }
 
@@ -2401,6 +2642,24 @@ void CWriter::WriteElemInitializerDecls() {
             "extern const wasm_elem_segment_expr_t elem_segment_exprs_",
             GlobalName(ModuleFieldType::ElemSegment, elem_segment->name), "[];",
             Newline());
+    }
+  }
+
+  if (c_streams_.size() > 1 && !static_tables_.empty()) {
+    for (const Table* table : module_->tables) {
+      auto it = static_tables_.find(table);
+      if (it == static_tables_.end()) {
+        continue;
+      }
+      const StaticTableInfo& sti = it->second;
+      Write(Newline(), "extern const uint16_t ", sti.types_sym, "[", sti.size,
+            "];", Newline());
+      Write("extern const wasm_rt_function_ptr_t ", sti.funcs_sym, "[",
+            sti.size, "];", Newline());
+      if (sti.has_tailcall_entries) {
+        Write("extern const wasm_rt_tailcallee_t ", sti.tc_sym, "[", sti.size,
+              "];", Newline());
+      }
     }
   }
 }
@@ -2455,6 +2714,9 @@ void CWriter::WriteFuncRefWrappers() {
   for (Index index : module_->used_func_refs) {
     assert(index < module_->funcs.size());
     const Func* func = module_->funcs[index];
+    if (!static_tables_.empty() && !wrapper_needed_funcs_.count(func)) {
+      continue;
+    }
     if (!unique_func_wrappers.contains(func->name)) {
       WriteFuncRefWrapper(func);
       unique_func_wrappers.insert(func->name);
@@ -2467,8 +2729,54 @@ void CWriter::WriteElemInitializers() {
     return;
   }
 
+  for (const Table* table : module_->tables) {
+    auto it = static_tables_.find(table);
+    if (it == static_tables_.end()) {
+      continue;
+    }
+    const StaticTableInfo& sti = it->second;
+    Write(Newline(), InternalSymbolScope(), "const uint16_t ", sti.types_sym,
+          "[", sti.size, "] = ", OpenBrace());
+    for (uint32_t i = 0; i < sti.size; ++i) {
+      Writef("%uu,", sti.type_ids[i]);
+      if ((i & 15u) == 15u || i + 1 == sti.size) {
+        Write(Newline());
+      } else {
+        Write(" ");
+      }
+    }
+    Write(CloseBrace(), ";", Newline());
+
+    Write(Newline(), InternalSymbolScope(), "const wasm_rt_function_ptr_t ",
+          sti.funcs_sym, "[", sti.size, "] = ", OpenBrace());
+    for (uint32_t i = 0; i < sti.size; ++i) {
+      if (sti.funcs[i]) {
+        Write("(wasm_rt_function_ptr_t)",
+              ExternalRef(ModuleFieldType::Func, sti.funcs[i]->name), ",",
+              Newline());
+      } else {
+        Write("NULL,", Newline());
+      }
+    }
+    Write(CloseBrace(), ";", Newline());
+
+    if (sti.has_tailcall_entries) {
+      Write(Newline(), InternalSymbolScope(), "const wasm_rt_tailcallee_t ",
+            sti.tc_sym, "[", sti.size, "] = ", OpenBrace());
+      for (uint32_t i = 0; i < sti.size; ++i) {
+        if (sti.funcs[i] && sti.funcs[i]->features_used.tailcall) {
+          Write("{", TailCallRef(sti.funcs[i]->name), "},", Newline());
+        } else {
+          Write("{NULL},", Newline());
+        }
+      }
+      Write(CloseBrace(), ";", Newline());
+    }
+  }
+
   for (const ElemSegment* elem_segment : module_->elem_segments) {
-    if (elem_segment->elem_exprs.empty()) {
+    if (elem_segment->elem_exprs.empty() ||
+        IsElemSegmentStaticOnly(elem_segment)) {
       continue;
     }
 
@@ -2535,11 +2843,16 @@ void CWriter::WriteElemInitializers() {
 
   Write(Newline(), "static void init_tables(", ModuleInstanceTypeName(),
         "* instance) ", OpenBrace());
+  bool init_tables_used_instance = false;
 
   if (module_->tables.size() > module_->num_table_imports) {
     Index table_idx = module_->num_table_imports;
     for (Index i = table_idx; i < module_->tables.size(); i++) {
       const Table* table = module_->tables[i];
+      if (IsStaticImmutableTable(table)) {
+        continue;
+      }
+      init_tables_used_instance = true;
       uint32_t max =
           table->elem_limits.has_max ? table->elem_limits.max : UINT32_MAX;
       Write("wasm_rt_allocate_", GetReferenceTypeName(table->elem_type),
@@ -2554,8 +2867,16 @@ void CWriter::WriteElemInitializers() {
     }
 
     const Table* table = module_->GetTable(elem_segment->table_var);
+    if (IsStaticImmutableTable(table)) {
+      continue;
+    }
 
+    init_tables_used_instance = true;
     WriteElemTableInit(true, elem_segment, table);
+  }
+
+  if (!init_tables_used_instance) {
+    Write("(void)instance;", Newline());
   }
 
   Write(CloseBrace(), Newline());
@@ -3039,7 +3360,7 @@ void CWriter::WriteFree() {
     Index table_index = 0;
     for (const Table* table : module_->tables) {
       bool is_import = table_index < module_->num_table_imports;
-      if (!is_import) {
+      if (!is_import && !IsStaticImmutableTable(table)) {
         Write("wasm_rt_free_", GetReferenceTypeName(table->elem_type),
               "_table(",
               ExternalInstancePtr(ModuleFieldType::Table, table->name), ");",
@@ -3790,11 +4111,6 @@ void CWriter::Write(const ExprList& exprs) {
         Index num_params = decl.GetNumParams();
         Index num_results = decl.GetNumResults();
         assert(type_stack_.size() > num_params);
-        if (num_results > 1) {
-          Write(OpenBrace(), decl.sig.result_types, " tmp = ");
-        } else if (num_results == 1) {
-          Write(StackVar(num_params, decl.GetResultType(0)), " = ");
-        }
 
         const Table* table =
             module_->GetTable(cast<CallIndirectExpr>(&expr)->table);
@@ -3802,16 +4118,44 @@ void CWriter::Write(const ExprList& exprs) {
         assert(decl.has_func_type);
         const FuncType* func_type = module_->GetFuncType(decl.type_var);
 
-        Write("CALL_INDIRECT(",
-              ExternalInstanceRef(ModuleFieldType::Table, table->name), ", ");
-        WriteCallIndirectFuncDeclaration(decl, "(*)");
-        Write(", ", FuncTypeExpr(func_type), ", ", StackVar(0));
-        Write(", ", ExternalInstanceRef(ModuleFieldType::Table, table->name),
-              ".data[", StackVar(0), "].module_instance");
-        for (Index i = 0; i < num_params; ++i) {
-          Write(", ", StackVar(num_params - i));
+        auto static_it = static_tables_.find(table);
+        if (static_it != static_tables_.end()) {
+          const StaticTableInfo& sti = static_it->second;
+          uint16_t expected_type_id = unique_func_type_ids_.at(
+              module_->GetFuncTypeIndex(func_type->sig));
+          Write("if (UNLIKELY(", StackVar(0), " >= ", sti.size,
+                (table->elem_limits.is_64 ? "ULL" : "u"), " || ", sti.types_sym,
+                "[", StackVar(0), "] != ", expected_type_id,
+                "u)) { TRAP(CALL_INDIRECT); }", Newline());
+          if (num_results > 1) {
+            Write(OpenBrace(), decl.sig.result_types, " tmp = ");
+          } else if (num_results == 1) {
+            Write(StackVar(num_params, decl.GetResultType(0)), " = ");
+          }
+          Write("((");
+          WriteFuncDeclaration(decl, "(*)");
+          Write(")", sti.funcs_sym, "[", StackVar(0), "])(instance");
+          for (Index i = 0; i < num_params; ++i) {
+            Write(", ", StackVar(num_params - i));
+          }
+          Write(");", Newline());
+        } else {
+          if (num_results > 1) {
+            Write(OpenBrace(), decl.sig.result_types, " tmp = ");
+          } else if (num_results == 1) {
+            Write(StackVar(num_params, decl.GetResultType(0)), " = ");
+          }
+          Write("CALL_INDIRECT(",
+                ExternalInstanceRef(ModuleFieldType::Table, table->name), ", ");
+          WriteCallIndirectFuncDeclaration(decl, "(*)");
+          Write(", ", FuncTypeExpr(func_type), ", ", StackVar(0));
+          Write(", ", ExternalInstanceRef(ModuleFieldType::Table, table->name),
+                ".data[", StackVar(0), "].module_instance");
+          for (Index i = 0; i < num_params; ++i) {
+            Write(", ", StackVar(num_params - i));
+          }
+          Write(");", Newline());
         }
-        Write(");", Newline());
         if (IsSingleUnsharedDefault32Memory()) {
           InstallSegueBase(module_->memories[0], false /* save_old_value */);
         }
@@ -4374,6 +4718,57 @@ void CWriter::Write(const ExprList& exprs) {
         WriteTailCallAsserts(decl.sig);
         WriteUnwindTryCatchStack(FindLabel(Var(label_stack_.size() - 1, {})));
         const Table* table = module_->GetTable(inst->table);
+        auto static_it = static_tables_.find(table);
+        if (static_it != static_tables_.end()) {
+          const StaticTableInfo& sti = static_it->second;
+          if (!sti.has_tailcall_entries) {
+            auto ci = std::make_unique<CallIndirectExpr>(inst->loc);
+            std::tie(ci->decl, ci->table) =
+                std::make_pair(inst->decl, inst->table);
+            Write(ExprList{std::move(ci)});
+            Write(GotoLabel(Var(label_stack_.size() - 1, {})), Newline());
+            return;
+          }
+          uint16_t expected_type_id =
+              unique_func_type_ids_.at(module_->GetFuncTypeIndex(
+                  module_->GetFuncType(decl.type_var)->sig));
+          Write("if (UNLIKELY(", StackVar(0), " >= ", sti.size,
+                (table->elem_limits.is_64 ? "ULL" : "u"), " || ", sti.types_sym,
+                "[", StackVar(0), "] != ", expected_type_id,
+                "u)) { TRAP(CALL_INDIRECT); }", Newline());
+          Write("if (!", sti.tc_sym, "[", StackVar(0), "].fn) ", OpenBrace());
+          auto ci = std::make_unique<CallIndirectExpr>(inst->loc);
+          std::tie(ci->decl, ci->table) =
+              std::make_pair(inst->decl, inst->table);
+          Write(ExprList{std::move(ci)});
+          if (in_tail_callee_) {
+            Write(GotoLabel(Var(label_stack_.size() - 1, {})), Newline());
+          }
+          Write(CloseBrace(), " else ", OpenBrace());
+
+          DropTypes(decl.GetNumResults());
+          PushTypes(decl.sig.param_types);
+          PushType(table->elem_limits.IndexType());
+
+          if (!in_tail_callee_) {
+            WriteTailCallStack();
+          }
+          if (num_params) {
+            Write(OpenBrace(), decl.sig.param_types, " tmp;", Newline());
+            Spill(decl.sig.param_types,
+                  [&](auto i) { return StackVar(num_params - i); });
+            Write("wasm_rt_memcpy(tail_call_stack, &tmp, sizeof(tmp));",
+                  Newline());
+            Write(CloseBrace(), Newline());
+          }
+          Write("next->fn = ", sti.tc_sym, "[", StackVar(0), "].fn;",
+                Newline());
+          Write("*instance_ptr = instance;", Newline());
+
+          DropTypes(num_params + 1);
+          FinishReturnCall();
+          return;
+        }
         Write("CHECK_CALL_INDIRECT(",
               ExternalInstanceRef(ModuleFieldType::Table, table->name), ", ",
               FuncTypeExpr(module_->GetFuncType(decl.type_var)), ", ",
@@ -6294,6 +6689,7 @@ Result CWriter::WriteModule(const Module& module) {
   WABT_USE(options_);
   module_ = &module;
 
+  AnalyzeStaticImmutableTables();
   WriteCHeader();
   if (Failed(result_)) {
     return result_;
