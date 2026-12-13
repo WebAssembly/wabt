@@ -1,0 +1,24 @@
+;;; TOOL: run-spec-wasm2c
+;;; ARGS*: --enable-threads
+;; SIMD loads/stores on a shared memory must use the shared-memory helpers.
+(module
+  (memory 1 1 shared)
+  (func (export "store") (param v128) (v128.store (i32.const 0) (local.get 0)))
+  (func (export "load") (result v128) (v128.load (i32.const 0)))
+  (func (export "splat") (result v128) (v128.load8_splat (i32.const 0)))
+  (func (export "zero") (result v128) (v128.load32_zero (i32.const 0)))
+  (func (export "lane") (param v128) (result v128)
+    (v128.load8_lane 3 (i32.const 0) (local.get 0))))
+
+(assert_return (invoke "store" (v128.const i32x4 0x04030201 0 0 0)))
+(assert_return (invoke "load") (v128.const i32x4 0x04030201 0 0 0))
+(assert_return (invoke "splat")
+               (v128.const i32x4 0x01010101 0x01010101 0x01010101 0x01010101))
+(assert_return (invoke "zero") (v128.const i32x4 0x04030201 0 0 0))
+;; lane 3 is the fourth byte, i.e. the high byte of i32 lane 0 on little-endian
+(assert_return (invoke "lane" (v128.const i32x4 0 0 0 0))
+               (v128.const i32x4 0x01000000 0 0 0))
+
+(;; STDOUT ;;;
+5/5 tests passed.
+;;; STDOUT ;;)

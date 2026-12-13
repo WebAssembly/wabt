@@ -5952,8 +5952,10 @@ void CWriter::Write(const SimdLoadLaneExpr& expr) {
   }
   // clang-format on
   Memory* memory = module_->memories[module_->GetMemoryIndex(expr.memidx)];
+  std::string api =
+      GetMemoryAPIString(*memory, func + std::to_string(expr.val));
   Type result_type = expr.opcode.GetResultType();
-  Write(StackVar(1, result_type), " = ", func, expr.val,
+  Write(StackVar(1, result_type), " = ", api,
         "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
   Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
   WriteMemoryAddress(1, memory, expr.offset);
@@ -5977,9 +5979,10 @@ void CWriter::Write(const SimdStoreLaneExpr& expr) {
   }
   // clang-format on
   Memory* memory = module_->memories[module_->GetMemoryIndex(expr.memidx)];
+  std::string api =
+      GetMemoryAPIString(*memory, func + std::to_string(expr.val));
 
-  Write(func, expr.val,
-        "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+  Write(api, "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
   Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
   WriteMemoryAddress(1, memory, expr.offset);
   Write(", ", StackVar(0));
@@ -6022,7 +6025,8 @@ void CWriter::Write(const LoadSplatExpr& expr) {
   }
   // clang-format on
   Type result_type = expr.opcode.GetResultType();
-  Write(StackVar(0, result_type), " = ", func,
+  std::string api = GetMemoryAPIString(*memory, func);
+  Write(StackVar(0, result_type), " = ", api,
         "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
   Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
   WriteMemoryAddress(0, memory, expr.offset);
@@ -6046,7 +6050,8 @@ void CWriter::Write(const LoadZeroExpr& expr) {
   // clang-format on
 
   Type result_type = expr.opcode.GetResultType();
-  Write(StackVar(0, result_type), " = ", func,
+  std::string api = GetMemoryAPIString(*memory, func);
+  Write(StackVar(0, result_type), " = ", api,
         "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
   Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
   WriteMemoryAddress(0, memory, expr.offset);
