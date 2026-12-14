@@ -597,6 +597,21 @@ def main(args):
             '--disable-multi-memory': options.disable_multi_memory})
 
         options.cflags += shlex.split(os.environ.get('WASM2C_CFLAGS', ''))
+        if any(f == '-DWASM_RT_NONCONFORMING_MEM64_MASK=1'
+               for f in options.cflags):
+            guard_pages_disabled = (
+                IS_WINDOWS or
+                struct.calcsize('P') <= 4 or
+                any(
+                    f in ('-DWASM_RT_USE_MMAP=0',
+                          '-DWASM_RT_MEMCHECK_BOUNDS_CHECK=1',
+                          '-DWASM_RT_MEMCHECK_GUARD_PAGES=0',
+                          '-DWASM_RT_SKIP_SIGNAL_RECOVERY=1')
+                    for f in options.cflags
+                )
+            )
+            if guard_pages_disabled:
+                return SKIPPED
         cc = utils.Executable(options.cc, *options.cflags, forward_stderr=True,
                               forward_stdout=False)
         cc.verbose = options.print_cmd
