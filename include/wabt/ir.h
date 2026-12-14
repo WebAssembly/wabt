@@ -752,7 +752,7 @@ class CodeMetadataExpr : public ExprMixin<ExprType::CodeMetadata> {
         name(std::move(name)),
         data(std::move(data)) {}
 
-  std::string_view name;
+  std::string name;
   std::vector<uint8_t> data;
 };
 

@@ -156,6 +156,19 @@ void RemoveEscapes(const TextVector& texts, OutputIter out) {
     RemoveEscapes(text, out);
 }
 
+// Returns the id of an annotation token. An id holding characters that are not
+// valid in an idchar sequence is written in the quoted form, so the escapes are
+// removed before the id is matched against the ones wabt knows.
+std::string GetAnnotationId(const Token& token) {
+  std::string_view text = token.text();
+  if (text.empty() || text[0] != '\"') {
+    return std::string(text);
+  }
+  std::string id;
+  RemoveEscapes(text, std::back_inserter(id));
+  return id;
+}
+
 bool IsPlainInstr(TokenType token_type) {
   switch (token_type) {
     case TokenType::Unreachable:
@@ -761,23 +774,17 @@ void WastParser::ParseAnnotations(Token& token) {
     return;
   }
 
-  if (token.text().size() == 0) {
-    Error(token.loc, "empty annotation id");
-  } else if (*token.text().data() == '\"') {
-    std::string name;
-    RemoveEscapes(token.text(), std::back_inserter(name));
-    size_t length = name.length();
+  std::string id = GetAnnotationId(token);
 
-    if (length == 0) {
-      Error(token.loc, "empty annotation id");
-    } else if (!IsValidUtf8(name.data(), length)) {
-      Error(token.loc, "quoted annotation id has an invalid utf-8 encoding");
-    }
+  if (id.empty()) {
+    Error(token.loc, "empty annotation id");
+  } else if (token.text()[0] == '\"' && !IsValidUtf8(id.data(), id.length())) {
+    Error(token.loc, "quoted annotation id has an invalid utf-8 encoding");
   }
 
   if ((options_->features.code_metadata_enabled() &&
-       token.text().starts_with("metadata.code.")) ||
-      token.text() == "custom") {
+       id.starts_with("metadata.code.")) ||
+      id == "custom") {
     tokens_.push_back(token);
     return;
   }
@@ -1395,7 +1402,7 @@ Result WastParser::ParseCustomSectionAnnotation(Module* module) {
   WABT_TRACE(ParseCustomSectionAnnotation);
   Location loc = GetLocation();
   Token token = Consume();
-  if (token.text() != "custom") {
+  if (GetAnnotationId(token) != "custom") {
     assert(
         !"ParseCustomSectionAnnotation should only be called if PeekIsCustom() is true");
     return Result::Error;
@@ -1444,7 +1451,7 @@ bool WastParser::PeekIsCustom() {
   // If IsLparAnn succeeds, tokens_.front() must have text, as it is an LparAnn
   // token.
   return options_->features.annotations_enabled() && IsLparAnn(PeekPair()) &&
-         tokens_.front().text() == "custom";
+         GetAnnotationId(tokens_.front()) == "custom";
 }
 
 Result WastParser::ResolveTargetRefType(const Module& module,
@@ -2389,7 +2396,8 @@ Result WastParser::ParseInstr(ExprList* exprs) {
 Result WastParser::ParseCodeMetadataAnnotation(ExprList* exprs) {
   WABT_TRACE(ParseCodeMetadataAnnotation);
   Token tk = Consume();
-  std::string_view name = tk.text();
+  std::string id = GetAnnotationId(tk);
+  std::string_view name = id;
   if (!name.starts_with("metadata.code.")) {
     // Not a code metadata annotation. This can be reached when Peek admits a
     // (@custom ...) annotation (only meaningful at module scope) into an
