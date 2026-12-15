@@ -1,0 +1,9 @@
+;;; TOOL: run-roundtrip
+;;; ARGS: --enable-code-metadata --debug-names
+(module
+  (func $"f x" (param $"p) (result" i32) (result i32)
+    (local $"l i32) ;;" i32)
+    i32.const 1234
+    local.get $"p) (result"
+    (@"metadata.code.a b) (c;" "aa\01a\ff") i32.add
+    return))

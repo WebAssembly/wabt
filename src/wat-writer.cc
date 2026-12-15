@@ -73,6 +73,11 @@ static const uint8_t s_valid_name_chars[256] = {
     /* 0x70 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0,
 };
 
+bool HasInvalidNameChars(std::string_view str) {
+  return std::any_of(str.begin(), str.end(),
+                     [](uint8_t c) { return !s_valid_name_chars[c]; });
+}
+
 enum class NextChar {
   None,
   Space,
@@ -117,6 +122,8 @@ class WatWriter : ModuleContext {
   void WriteCloseNewline();
   void WriteCloseSpace();
   void WriteString(const std::string& str, NextChar next_char);
+  void CheckQuotedId(std::string_view id);
+  void WriteOpenQuotedId(std::string_view id);
   void WriteName(std::string_view str, NextChar next_char);
   void WriteNameOrIndex(std::string_view str, Index index, NextChar next_char);
   void WriteQuotedData(const void* data, size_t length);
@@ -312,17 +319,38 @@ void WatWriter::WriteString(const std::string& str, NextChar next_char) {
   WritePuts(str.c_str(), next_char);
 }
 
+// An id holding characters that are not valid in an idchar sequence can only
+// be written in the quoted form, which is part of the annotations syntax.
+void WatWriter::CheckQuotedId(std::string_view id) {
+  if (options_.features.annotations_enabled()) {
+    return;
+  }
+  fprintf(stderr,
+          "error: \"%.*s\" needs annotations to be enabled, as it can only be "
+          "written as a quoted id\n",
+          static_cast<int>(id.length()), id.data());
+  result_ = Result::Error;
+}
+
+void WatWriter::WriteOpenQuotedId(std::string_view id) {
+  WritePuts("(@", NextChar::None);
+  WriteQuotedData(id.data(), id.length());
+  // WriteQuotedData asks for a following space, but the id is followed by the
+  // annotation body, which writes its own separator.
+  next_char_ = NextChar::None;
+  Indent();
+}
+
 void WatWriter::WriteName(std::string_view str, NextChar next_char) {
   // Debug names must begin with a $ for for wast file to be valid
   assert(!str.empty() && str.front() == '$');
-  bool has_invalid_chars = std::any_of(
-      str.begin(), str.end(), [](uint8_t c) { return !s_valid_name_chars[c]; });
 
-  if (has_invalid_chars) {
-    std::string valid_str;
-    std::transform(str.begin(), str.end(), std::back_inserter(valid_str),
-                   [](uint8_t c) { return s_valid_name_chars[c] ? c : '_'; });
-    WriteDataWithNextChar(valid_str.data(), valid_str.length());
+  if (HasInvalidNameChars(str)) {
+    // Write the name as a quoted id so it is kept exactly.
+    CheckQuotedId(str.substr(1));
+    WriteNextChar();
+    WritePutc('$');
+    WriteQuotedData(str.data() + 1, str.length() - 1);
   } else {
     WriteDataWithNextChar(str.data(), str.length());
   }
@@ -720,8 +748,16 @@ Result WatWriter::ExprVisitorDelegate::OnCallRefExpr(CallRefExpr* expr) {
 
 Result WatWriter::ExprVisitorDelegate::OnCodeMetadataExpr(
     CodeMetadataExpr* expr) {
-  writer_->WriteOpen("@metadata.code.", NextChar::None);
-  writer_->WriteDataWithNextChar(expr->name.data(), expr->name.size());
+  // The name is the suffix of a custom section name, so it can hold characters
+  // that are not valid in an annotation id. Quote the whole id then.
+  if (HasInvalidNameChars(expr->name)) {
+    std::string id = "metadata.code." + expr->name;
+    writer_->CheckQuotedId(id);
+    writer_->WriteOpenQuotedId(id);
+  } else {
+    writer_->WriteOpen("@metadata.code.", NextChar::None);
+    writer_->WriteDataWithNextChar(expr->name.data(), expr->name.size());
+  }
   writer_->WritePutc(' ');
   writer_->WriteQuotedData(expr->data.data(), expr->data.size());
   writer_->WriteCloseSpace();
@@ -1475,7 +1511,7 @@ void WatWriter::WriteTypeBindings(const char* prefix,
       WriteOpenSpace(prefix);
     }
     if (has_name) {
-      WriteString(name, NextChar::Space);
+      WriteName(name, NextChar::Space);
     }
     WriteType(type, NextChar::Space);
     prev_has_name = has_name;
