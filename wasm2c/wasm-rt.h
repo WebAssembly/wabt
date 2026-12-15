@@ -387,7 +387,7 @@ void* wasm_rt_syscall_get_segue_base();
  * on the segment register is stored in this variable.
  */
 #if WASM_RT_SEGUE_FREE_SEGMENT
-extern WASM_RT_THREAD_LOCAL void* wasm_rt_last_segment_val;
+extern WASM_RT_THREAD_LOCAL uintptr_t wasm_rt_last_segment_val;
 #endif
 #endif
 
