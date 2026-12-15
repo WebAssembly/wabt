@@ -695,6 +695,26 @@ TEST(ParseFloat, OutOfRange) {
   AssertHexFloatFails("-0x1p128");
   AssertHexFloatFails("0x1.ffffffp127");
   AssertHexFloatFails("-0x1.ffffffp127");
+  AssertHexFloatFails("0x1p1300");
+  AssertHexFloatFails("0x1p+1300");
+}
+
+// The exponent has more digits than the parser needs to read.
+TEST(ParseFloat, LongExponent) {
+  AssertHexFloatEquals(0x00000000, "0x1p-1300");
+  AssertHexFloatEquals(0x80000000, "-0x1p-1300");
+  AssertHexFloatEquals(0x00000000, "0x1p-1_300");
+  AssertHexFloatEquals(0x00000000, "0x1.fffffep-1300");
+  AssertHexFloatEquals(0x00080000, "0x1p-130");
+  AssertHexFloatEquals(0x00000001, "0x1p-149");
+  AssertHexFloatEquals(0x00000001, "0x1000000p-173");
+
+  // 0x0.00...01 with 319 zeros is 2^-1280, so these are all 1.0.
+  std::string tiny = "0x0." + std::string(319, '0') + "1";
+  AssertHexFloatEquals(0x3f800000, (tiny + "p1280").c_str());
+  AssertHexFloatEquals(0x3f800000, (tiny + "p+1280").c_str());
+  AssertHexFloatFails((tiny + "p1408").c_str());
+  AssertHexFloatFails((tiny + "p+1408").c_str());
 }
 
 TEST(ParseDouble, NonCanonical) {
@@ -723,6 +743,24 @@ TEST(ParseDouble, OutOfRange) {
   AssertHexDoubleFails("-0x1p1024");
   AssertHexDoubleFails("0x1.fffffffffffff8p1023");
   AssertHexDoubleFails("-0x1.fffffffffffff8p1023");
+  AssertHexDoubleFails("0x1p10250");
+  AssertHexDoubleFails("0x1p+10250");
+}
+
+// The exponent has more digits than the parser needs to read.
+TEST(ParseDouble, LongExponent) {
+  AssertHexDoubleEquals(0x0000000000000000, "0x1p-10250");
+  AssertHexDoubleEquals(0x8000000000000000, "-0x1p-10250");
+  AssertHexDoubleEquals(0x0000000000000000, "0x1.fffffffffffffp-10250");
+  AssertHexDoubleEquals(0x0000000000000001, "0x1p-1074");
+  AssertHexDoubleEquals(0x0002000000000000, "0x1p-1025");
+
+  // 0x0.00...01 with 2559 zeros is 2^-10240, so these are all 1.0.
+  std::string tiny = "0x0." + std::string(2559, '0') + "1";
+  AssertHexDoubleEquals(0x3ff0000000000000, (tiny + "p10240").c_str());
+  AssertHexDoubleEquals(0x3ff0000000000000, (tiny + "p+10240").c_str());
+  AssertHexDoubleFails((tiny + "p11264").c_str());
+  AssertHexDoubleFails((tiny + "p+11264").c_str());
 }
 
 // Duplicate the spec tests here for easier debugging.
