@@ -45,6 +45,26 @@ const uint8_t s_float_globals[] = {
     0x03, 0x00, 0x05, 0x67, 0x5f, 0x66, 0x33, 0x32, 0x03, 0x01,
 };
 
+// (module
+//   (func $f)
+//   (export "0-" (func $f)))
+const uint8_t s_export_dash[] = {
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x04,
+    0x01, 0x60, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x07, 0x06,
+    0x01, 0x02, 0x30, 0x2d, 0x00, 0x00, 0x0a, 0x04, 0x01, 0x02,
+    0x00, 0x0b,
+};
+
+// (module
+//   (func $f)
+//   (export "00x2D" (func $f)))
+const uint8_t s_export_spelled_out[] = {
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x04,
+    0x01, 0x60, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x07, 0x09,
+    0x01, 0x05, 0x30, 0x30, 0x78, 0x32, 0x44, 0x00, 0x00, 0x0a,
+    0x04, 0x01, 0x02, 0x00, 0x0b,
+};
+
 std::string WriteCSource(const uint8_t* data, size_t size) {
   Errors errors;
   Module module;
@@ -100,4 +120,23 @@ TEST(CWriter, FloatConstLocaleIndependent) {
   EXPECT_NE(source.find("0.5"), std::string::npos);
   EXPECT_EQ(source.find("1,5"), std::string::npos);
   EXPECT_EQ(source.find("0,5"), std::string::npos);
+}
+
+// Distinct Wasm names must mangle to distinct C names. CWriter::Mangle keeps
+// that true by escaping a hex digit that follows the sequence "0x", so an
+// escape such as "0x2D" cannot also be spelled out literally. Its scanner
+// used to drop a pending '0' when the next byte was another '0', so the
+// export names "0-" and "00x2D" both mangled to 00x2D and claimed the same C
+// symbol.
+TEST(CWriter, DistinctNamesGetDistinctSymbols) {
+  const std::string dash = WriteCSource(s_export_dash, sizeof(s_export_dash));
+  const std::string spelled_out =
+      WriteCSource(s_export_spelled_out, sizeof(s_export_spelled_out));
+
+  // '-' is not alphanumeric, so "0-" mangles to 00x2D.
+  EXPECT_NE(dash.find("w2c_test_00x2D("), std::string::npos);
+
+  // "00x2D" must escape the '2' that follows "0x" and mangle elsewhere.
+  EXPECT_EQ(spelled_out.find("w2c_test_00x2D("), std::string::npos);
+  EXPECT_NE(spelled_out.find("w2c_test_00x0x32D("), std::string::npos);
 }
