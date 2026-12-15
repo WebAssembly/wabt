@@ -4394,7 +4394,7 @@ void CWriter::Write(const ExprList& exprs) {
 
         DropTypes(decl.GetNumResults());
         PushTypes(decl.sig.param_types);
-        PushType(Type::I32);
+        PushType(table->elem_limits.IndexType());
 
         if (!in_tail_callee_) {
           WriteTailCallStack();
