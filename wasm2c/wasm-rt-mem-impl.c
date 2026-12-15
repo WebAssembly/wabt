@@ -177,6 +177,17 @@ static uint64_t get_mmap_size_for_memory32(uint64_t max_pages,
   return round_up_to_os_page_size(max_size);
 }
 
+#if WASM_RT_NONCONFORMING_MEM64_MASK
+// Only used for default-page-size memory64 when
+// WASM_RT_NONCONFORMING_MEM64_MASK is enabled. Returns the virtual memory
+// reservation size including trailing guard pages.
+static uint64_t get_mmap_size_for_memory64(void) {
+  const uint64_t total_size = (uint64_t)(WASM_RT_MEM64_VIRTUAL_SIZE) +
+                              (uint64_t)(WASM_RT_MEM64_GUARD_SIZE);
+  return round_up_to_os_page_size(total_size);
+}
+#endif
+
 #endif /* WASM_RT_USE_MMAP */
 
 // On 32-bit hosts a byte length can exceed SIZE_MAX, which calloc and realloc

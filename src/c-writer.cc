@@ -415,6 +415,7 @@ class CWriter {
   void WriteFuncRefWrappers();
   void WriteElemTableInit(bool, const ElemSegment*, const Table*);
   bool IsSingleUnsharedDefault32Memory();
+  bool IsSingleUnsharedDefault64Memory();
   bool IsSingleUnsharedMemory();
   void WriteLocalMemoryBaseSizeDeclaration();
   void RefreshLocalMemorySize();
@@ -1450,17 +1451,16 @@ static std::string GetMemoryAPIString(const Memory& memory, std::string api) {
     suffix += "_shared";
   }
 
-  // Memory load and store routines can be optimized for default-page-size,
-  // 32-bit memories (by using hardware to bounds-check memory access).
-  // Append "_default32" to these function names to choose the (possibly) fast
-  // path.
+  // Memory load and store routines can be optimized for default-page-size
+  // memories (by using hardware guard pages to bounds-check memory access).
+  // Append "_default32" or "_default64" to these function names to choose the
+  // (possibly) fast path.
   //
   // We don't need to do this for runtime routines; those can check the
   // wasm_rt_memory_t structure.
   if (!api.starts_with("wasm_rt_") &&
-      memory.page_size == WABT_DEFAULT_PAGE_SIZE &&
-      memory.page_limits.is_64 == false) {
-    suffix += "_default32";
+      memory.page_size == WABT_DEFAULT_PAGE_SIZE) {
+    suffix += memory.page_limits.is_64 ? "_default64" : "_default32";
   }
   return api + suffix;
 }
@@ -1599,6 +1599,8 @@ void CWriter::WriteSourceTop() {
 
   if (IsSingleUnsharedDefault32Memory()) {
     Write("#define IS_SINGLE_UNSHARED_DEFAULT32_MEMORY 1", Newline());
+  } else if (IsSingleUnsharedDefault64Memory()) {
+    Write("#define IS_SINGLE_UNSHARED_DEFAULT64_MEMORY 1", Newline());
   }
 
   Write(s_source_declarations, Newline());
@@ -2628,9 +2630,16 @@ bool CWriter::IsSingleUnsharedDefault32Memory() {
          !module_->memories[0]->page_limits.is_64;
 }
 
+bool CWriter::IsSingleUnsharedDefault64Memory() {
+  return module_->memories.size() == 1 &&
+         !module_->memories[0]->page_limits.is_shared &&
+         module_->memories[0]->page_size == WABT_DEFAULT_PAGE_SIZE &&
+         module_->memories[0]->page_limits.is_64;
+}
+
 void CWriter::WriteLocalMemoryBaseSizeDeclaration() {
   Write("uint8_t* const wasm_rt_local_memory_base = ");
-  if (IsSingleUnsharedDefault32Memory()) {
+  if (IsSingleUnsharedDefault32Memory() || IsSingleUnsharedDefault64Memory()) {
     const Memory* memory = module_->memories[0];
     Write("(", ExternalInstancePtr(ModuleFieldType::Memory, memory->name),
           ")->data");
@@ -5397,18 +5406,23 @@ void CWriter::Write(const ConvertExpr& expr) {
 }
 
 // Write the address operand of a memory access: the addend from the stack
-// plus the constant offset. For a 64-bit memory both values are u64, so the
-// addition can wrap; use checked addition, which traps on overflow. For a
-// 32-bit memory both values are u32 promoted to u64, so the addition cannot
-// overflow.
+// plus the constant offset. For a default-page-size 64-bit memory, use
+// mem64_addr so that WASM_RT_NONCONFORMING_MEM64_MASK can mask the dynamic
+// index before adding small constant offsets. For other 64-bit memories both
+// values are u64, so the addition can wrap; use checked addition, which traps
+// on overflow. For a 32-bit memory both values are u32 promoted to u64, so the
+// addition cannot overflow.
 void CWriter::WriteMemoryAddress(Index stack_index,
                                  const Memory* memory,
                                  Address offset) {
   Write("(u64)");
-  if (offset == 0) {
+  if (memory->page_limits.is_64 &&
+      memory->page_size == WABT_DEFAULT_PAGE_SIZE) {
+    Write("mem64_addr(", StackVar(stack_index), ", ", offset, "ull)");
+  } else if (offset == 0) {
     Write("(", StackVar(stack_index), ")");
   } else if (memory->page_limits.is_64) {
-    Write("checked_add_u64(", StackVar(stack_index), ", ", offset, "u)");
+    Write("checked_add_u64(", StackVar(stack_index), ", ", offset, "ull)");
   } else {
     Write("(", StackVar(stack_index), ") + ", offset, "u");
   }

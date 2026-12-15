@@ -231,6 +231,72 @@ extern "C" {
 #endif
 
 /**
+ * This macro, if defined to 1, enables branchless power-of-two address masking
+ * with trailing guard pages for default-page-size 64-bit memories (memory64).
+ *
+ * Instead of emitting an explicit bounds check on every memory64 load/store,
+ * wasm2c reserves WASM_RT_MEM64_VIRTUAL_SIZE + WASM_RT_MEM64_GUARD_SIZE bytes
+ * of virtual address space with PROT_NONE/PAGE_NOACCESS, commits only the
+ * active linear memory pages, masks dynamic indices to
+ * [0, WASM_RT_MEM64_VIRTUAL_SIZE), and relies on hardware page faults to trap
+ * accesses beyond the committed memory size.
+ *
+ * Note: this is a non-conforming configuration:
+ *  - Dynamic addresses >= WASM_RT_MEM64_VIRTUAL_SIZE wrap modulo
+ *    WASM_RT_MEM64_VIRTUAL_SIZE rather than trapping, unless they land in
+ *    uncommitted pages [memory->size, WASM_RT_MEM64_VIRTUAL_SIZE).
+ *  - memory.grow cannot expand a default-page-size 64-bit memory beyond
+ *    WASM_RT_MEM64_VIRTUAL_SIZE bytes.
+ *  - All memory accesses remain strictly confined within the reserved virtual
+ *    region, preserving software fault isolation.
+ *
+ * Requires WASM_RT_MEMCHECK_GUARD_PAGES. Use with caution.
+ */
+#ifndef WASM_RT_NONCONFORMING_MEM64_MASK
+#define WASM_RT_NONCONFORMING_MEM64_MASK 0
+#endif
+
+/**
+ * Virtual address space size (in bytes) for default-page-size 64-bit memories
+ * when WASM_RT_NONCONFORMING_MEM64_MASK is enabled. Must be a power of two
+ * and at least 64 KiB. Defaults to 16 GiB (4 GiB / 0x100000000ULL is also a
+ * useful choice when 32-bit zero-extension suffices).
+ */
+#ifndef WASM_RT_MEM64_VIRTUAL_SIZE
+#define WASM_RT_MEM64_VIRTUAL_SIZE (16ULL * 1024ULL * 1024ULL * 1024ULL)
+#endif
+
+/**
+ * Trailing PROT_NONE/PAGE_NOACCESS guard region size (in bytes) mapped after
+ * WASM_RT_MEM64_VIRTUAL_SIZE when WASM_RT_NONCONFORMING_MEM64_MASK is enabled.
+ * Constant offsets <= WASM_RT_MEM64_GUARD_SIZE - 16 require no bounds check
+ * beyond masking the dynamic index. Must be at least 64 KiB. Defaults to
+ * 64 MiB.
+ */
+#ifndef WASM_RT_MEM64_GUARD_SIZE
+#define WASM_RT_MEM64_GUARD_SIZE (64ULL * 1024ULL * 1024ULL)
+#endif
+
+#if WASM_RT_NONCONFORMING_MEM64_MASK
+#if !WASM_RT_MEMCHECK_GUARD_PAGES
+#error \
+    "WASM_RT_NONCONFORMING_MEM64_MASK requires WASM_RT_MEMCHECK_GUARD_PAGES"
+#endif
+#if (WASM_RT_MEM64_VIRTUAL_SIZE) < 65536ULL || \
+    ((WASM_RT_MEM64_VIRTUAL_SIZE) & ((WASM_RT_MEM64_VIRTUAL_SIZE) - 1ULL)) != 0
+#error \
+    "WASM_RT_MEM64_VIRTUAL_SIZE must be a power of two and at least 64 KiB"
+#endif
+#if (WASM_RT_MEM64_GUARD_SIZE) < 65536ULL
+#error "WASM_RT_MEM64_GUARD_SIZE must be at least 64 KiB"
+#endif
+#if (WASM_RT_MEM64_VIRTUAL_SIZE) > UINT64_MAX - (WASM_RT_MEM64_GUARD_SIZE)
+#error \
+    "WASM_RT_MEM64_VIRTUAL_SIZE + WASM_RT_MEM64_GUARD_SIZE overflows uint64_t"
+#endif
+#endif
+
+/**
  * This macro, if defined to 1 (i.e., allows the "segue" optimization), allows
  * Wasm2c to use segment registers to speedup access to the linear heap. Note
  * that even if allowed in this way, the segment registers would only be used if
