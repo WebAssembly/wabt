@@ -16,7 +16,10 @@ jobs:
     - uses: actions/setup-python@v1
       with:
         python-version: '3.x'
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
     - name: install tools
       run: |
         pip3 install -r requirements-dev.txt
@@ -86,9 +89,11 @@ jobs:
     - uses: actions/setup-python@v5
       with:
         python-version: '3.x'
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: true
+        fetch-depth: 0
+        persist-credentials: false
     - name: cmake
       run: cmake -S . -B out -A ${{ matrix.cmake_arch }} -DWERROR=ON -Werror=dev -DCMAKE_ERROR_DEPRECATED=OFF -DWABT_RUN_TESTS_ARGS=address64
     - name: build
@@ -99,9 +104,11 @@ jobs:
     name: emscripten
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: true
+        fetch-depth: 0
+        persist-credentials: false
     - name: build
       run: |
         docker run -di --name emscripten -v $(pwd):/src emscripten/emsdk:latest bash
@@ -113,9 +120,11 @@ jobs:
     name: wasi
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          fetch-depth: 0
+          persist-credentials: false
       - name: build-tools
         run: |
           docker run -di --name wasi-sdk -v $(pwd):/src --workdir /src ghcr.io/webassembly/wasi-sdk:wasi-sdk-20 bash
@@ -140,9 +149,11 @@ jobs:
     - uses: actions/setup-python@v1
       with:
         python-version: '3.x'
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: true
+        fetch-depth: 0
+        persist-credentials: false
     - run: sudo apt-get install -y ninja-build
     - name: workaround for ASLR+ASAN compatibility # See https://github.com/actions/runner/issues/3207
       run: sudo sysctl -w vm.mmap_rnd_bits=28
@@ -160,9 +171,11 @@ jobs:
     - uses: actions/setup-python@v1
       with:
         python-version: '3.x'
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: true
+        fetch-depth: 0
+        persist-credentials: false
     - run: sudo apt-get install -y ninja-build
     - name: workaround for ASLR+ASAN compatibility # See https://github.com/actions/runner/issues/3207
       run: sudo sysctl -w vm.mmap_rnd_bits=28
@@ -173,9 +186,11 @@ jobs:
     name: min-cmake
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: true
+        fetch-depth: 0
+        persist-credentials: false
     - uses: actions/setup-python@v1
       with:
         python-version: '3.x'
@@ -236,9 +251,11 @@ jobs:
     - uses: actions/setup-python@v1
       with:
         python-version: '3.x'
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: true
+        fetch-depth: 0
+        persist-credentials: false
     - run: sudo apt-get install -y ninja-build
     - run: make clang-debug
     - name: tests (wasm2c tests excluding memory64)
@@ -262,9 +279,11 @@ jobs:
     - uses: actions/setup-python@v1
       with:
         python-version: '3.x'
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: true
+        fetch-depth: 0
+        persist-credentials: false
     - name: Set up QEMU
       uses: docker/setup-qemu-action@v2
       with:
