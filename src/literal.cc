@@ -353,16 +353,21 @@ Result FloatParser<T>::ParseHex(const char* s,
     // Exponent is always positive, but significand_exponent is signed.
     // significand_exponent_add is negated if exponent will be negative, so it
     // can be easily summed to see if the exponent is too large (see below).
-    int significand_exponent_add = 0;
     if (*s == '-') {
       exponent_is_neg = true;
-      significand_exponent_add = -significand_exponent;
       s++;
     } else if (*s == '+') {
       s++;
-      significand_exponent_add = significand_exponent;
     }
+    int significand_exponent_add =
+        exponent_is_neg ? -significand_exponent : significand_exponent;
 
+    // Stop reading digits once the value is certain to overflow, or to round
+    // to zero if the exponent is negative. Rounding to zero needs a larger
+    // exponent than overflowing does, because of the subnormal range and the
+    // bits of the significand.
+    constexpr int kExponentLimit =
+        Traits::kMaxExp - Traits::kMinExp + Traits::kBits;
     for (; s < end; ++s) {
       if (*s == '_') {
         continue;
@@ -371,7 +376,7 @@ Result FloatParser<T>::ParseHex(const char* s,
       uint32_t digit = (*s - '0');
       assert(digit <= 9);
       exponent = exponent * 10 + digit;
-      if (exponent + significand_exponent_add >= Traits::kMaxExp) {
+      if (exponent + significand_exponent_add >= kExponentLimit) {
         break;
       }
     }
