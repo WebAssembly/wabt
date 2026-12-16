@@ -43,6 +43,7 @@ jobs:
       with:
         submodules: true
         fetch-depth: 0
+        filter: blob:none
         persist-credentials: false
     - name: install ninja (linux)
       run: sudo apt-get install -y ninja-build
