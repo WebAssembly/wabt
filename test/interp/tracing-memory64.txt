@@ -1,0 +1,143 @@
+;;; TOOL: run-interp-spec
+;;; ARGS1: --trace
+(module
+  ;; An address or index operand has the index type of the memory or table it
+  ;; refers to, so on a 64-bit one it is i64. opcode.def records every one of
+  ;; them as i32, which is what the tracer used to read them back as. The two
+  ;; grow deltas below are above 2^32, so a 32-bit read of them is visible in
+  ;; the trace even where the value type is not checked.
+  (memory $m64 i64 1 2)
+  (memory $m32 1)
+  (data $d "ab")
+  (table $t64 i64 2 funcref)
+  (table $t32 2 funcref)
+  (elem $e func $f)
+  (func $f)
+
+  (func (export "load") (result i32)
+    (i32.load8_u $m64 (i64.const 1)))
+  (func (export "store")
+    (i32.store8 $m64 (i64.const 1) (i32.const 2)))
+  (func (export "load_lane") (result v128)
+    (v128.load8_lane $m64 0 (i64.const 1) (v128.const i32x4 0 0 0 0)))
+  (func (export "grow") (result i64)
+    (memory.grow $m64 (i64.const 1)))
+  (func (export "grow_too_far") (result i64)
+    (memory.grow $m64 (i64.const 0x1_0000_0000)))
+  (func (export "fill")
+    (memory.fill $m64 (i64.const 0) (i32.const 1) (i64.const 2)))
+  ;; The size operand is the minimum of the two memory index types, so i32 here.
+  (func (export "copy")
+    (memory.copy $m32 $m64 (i32.const 0) (i64.const 0) (i32.const 2)))
+  (func (export "init")
+    (memory.init $m64 $d (i64.const 0) (i32.const 0) (i32.const 2)))
+
+  (func (export "table_get") (result funcref)
+    (table.get $t64 (i64.const 1)))
+  (func (export "table_set")
+    (table.set $t64 (i64.const 1) (ref.func $f)))
+  (func (export "table_grow") (result i64)
+    (table.grow $t64 (ref.null func) (i64.const 1)))
+  (func (export "table_grow_too_far") (result i64)
+    (table.grow $t64 (ref.null func) (i64.const 0x1_0000_0000)))
+  (func (export "table_fill")
+    (table.fill $t64 (i64.const 0) (ref.null func) (i64.const 2)))
+  (func (export "table_copy")
+    (table.copy $t32 $t64 (i32.const 0) (i64.const 0) (i32.const 2)))
+  (func (export "table_init")
+    (table.init $t64 $e (i64.const 0) (i32.const 0) (i32.const 1))))
+(invoke "load")
+(invoke "store")
+(invoke "load_lane")
+(invoke "grow")
+(invoke "grow_too_far")
+(invoke "fill")
+(invoke "copy")
+(invoke "init")
+(invoke "table_get")
+(invoke "table_set")
+(invoke "table_grow")
+(invoke "table_grow_too_far")
+(invoke "table_fill")
+(invoke "table_copy")
+(invoke "table_init")
+(;; STDOUT ;;;
+#0.   16: V:0  | i64.const 1
+#0.   28: V:1  | i32.load8_u $0:1+$0
+#0.   44: V:1  | return
+load() => i32:0
+#0.   48: V:0  | i64.const 1
+#0.   60: V:1  | i32.const 2
+#0.   68: V:2  | i32.store8 $0:1+$0, 2
+#0.   84: V:0  | return
+store() =>
+#0.   88: V:0  | i64.const 1
+#0.  100: V:1  | v128.const i32x4 0x00000000 0x00000000 0x00000000 0x00000000
+#0.  120: V:2  | v128.load8_lane $0:1+$0, 0x00000000 0x00000000 0x00000000 0x00000000 (Lane imm: $0)
+#0.  137: V:1  | return
+load_lane() => v128 i32x4:0x00000002 0x00000000 0x00000000 0x00000000
+#0.  141: V:0  | i64.const 1
+#0.  153: V:1  | memory.grow $0, 1
+#0.  161: V:1  | return
+grow() => i64:1
+#0.  165: V:0  | i64.const 4294967296
+#0.  177: V:1  | memory.grow $0, 4294967296
+#0.  185: V:1  | return
+grow_too_far() => i64:18446744073709551615
+#0.  189: V:0  | i64.const 0
+#0.  201: V:1  | i32.const 1
+#0.  209: V:2  | i64.const 2
+#0.  221: V:3  | memory.fill $0, 0, 1, 2
+#0.  229: V:0  | return
+fill() =>
+#0.  233: V:0  | i32.const 0
+#0.  241: V:1  | i64.const 0
+#0.  253: V:2  | i32.const 2
+#0.  261: V:3  | memory.copy $1, $0, 0, 0, 2
+#0.  273: V:0  | return
+copy() =>
+#0.  277: V:0  | i64.const 0
+#0.  289: V:1  | i32.const 0
+#0.  297: V:2  | i32.const 2
+#0.  305: V:3  | memory.init $0, $0, 0, 0, 2
+#0.  317: V:0  | return
+init() =>
+#0.  321: V:0  | i64.const 1
+#0.  333: V:1  | table.get $0, 1
+#0.  341: V:1  | return
+table_get() => funcref:0
+#0.  345: V:0  | i64.const 1
+#0.  357: V:1  | ref.func $0
+#0.  365: V:2  | table.set $0, 1, funcref:17
+#0.  373: V:0  | return
+table_set() =>
+#0.  377: V:0  | ref.null
+#0.  381: V:1  | i64.const 1
+#0.  393: V:2  | table.grow $0, funcref:0, 1
+#0.  401: V:1  | return
+table_grow() => i64:2
+#0.  405: V:0  | ref.null
+#0.  409: V:1  | i64.const 4294967296
+#0.  421: V:2  | table.grow $0, funcref:0, 4294967296
+#0.  429: V:1  | return
+table_grow_too_far() => i64:18446744073709551615
+#0.  433: V:0  | i64.const 0
+#0.  445: V:1  | ref.null
+#0.  449: V:2  | i64.const 2
+#0.  461: V:3  | table.fill $0, 0, funcref:0, 2
+#0.  469: V:0  | return
+table_fill() =>
+#0.  473: V:0  | i32.const 0
+#0.  481: V:1  | i64.const 0
+#0.  493: V:2  | i32.const 2
+#0.  501: V:3  | table.copy $1, $0, 0, 0, 2
+#0.  513: V:0  | return
+table_copy() =>
+#0.  517: V:0  | i64.const 0
+#0.  529: V:1  | i32.const 0
+#0.  537: V:2  | i32.const 1
+#0.  545: V:3  | table.init $0, $0, 0, 0, 1
+#0.  557: V:0  | return
+table_init() =>
+16/16 tests passed.
+;;; STDOUT ;;)

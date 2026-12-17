@@ -1279,6 +1279,8 @@ struct Thread::TraceSource : Istream::TraceSource {
   ValueType GetLocalType(Index);
   ValueType GetGlobalType(Index);
   ValueType GetTableElementType(Index);
+  ValueType GetMemoryIndexType(Index);
+  ValueType GetTableIndexType(Index);
 
   Thread* thread_;
 };
