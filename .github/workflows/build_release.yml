@@ -60,7 +60,7 @@ jobs:
       run: mkdir -p out
 
     - name: cmake (unix)
-      run: cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=install
+      run: cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=install -DCMAKE_POSITION_INDEPENDENT_CODE=ON
       if: matrix.os != 'windows-latest'
 
     - name: cmake (win)
