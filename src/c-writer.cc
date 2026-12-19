@@ -492,6 +492,8 @@ class CWriter {
   void Write(const AtomicStoreExpr& expr);
   void Write(const AtomicRmwExpr& expr);
   void Write(const AtomicRmwCmpxchgExpr& expr);
+  void Write(const AtomicWaitExpr& expr);
+  void Write(const AtomicNotifyExpr& expr);
 
   size_t BeginTry(const Block& block);
   void WriteTryCatch(const TryExpr& tryexpr);
@@ -4422,8 +4424,16 @@ void CWriter::Write(const ExprList& exprs) {
         return;
       }
 
-      case ExprType::AtomicWait:
-      case ExprType::AtomicNotify:
+      case ExprType::AtomicWait: {
+        Write(*cast<AtomicWaitExpr>(&expr));
+        break;
+      }
+
+      case ExprType::AtomicNotify: {
+        Write(*cast<AtomicNotifyExpr>(&expr));
+        break;
+      }
+
       case ExprType::CallRef:
       case ExprType::ReturnCallRef:
         UNIMPLEMENTED("...");
@@ -6205,6 +6215,55 @@ void CWriter::Write(const AtomicRmwCmpxchgExpr& expr) {
   WriteMemoryAddress(2, memory, expr.offset);
   Write(", ", StackVar(1), ", ", StackVar(0), ");", Newline());
   DropTypes(3);
+  PushType(result_type);
+}
+
+void CWriter::Write(const AtomicWaitExpr& expr) {
+  std::string func;
+  switch (expr.opcode) {
+    case Opcode::MemoryAtomicWait32:
+      func = "memory_atomic_wait32";
+      break;
+    case Opcode::MemoryAtomicWait64:
+      func = "memory_atomic_wait64";
+      break;
+    default:
+      WABT_UNREACHABLE;
+  }
+
+  Memory* memory = module_->memories[module_->GetMemoryIndex(expr.memidx)];
+  func = GetMemoryAPIString(*memory, func);
+
+  Type result_type = expr.opcode.GetResultType();
+  Write(StackVar(2, result_type), " = ", func,
+        "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+  Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+  WriteMemoryAddress(2, memory, expr.offset);
+  Write(", ", StackVar(1), ", ", StackVar(0), ");", Newline());
+  DropTypes(3);
+  PushType(result_type);
+}
+
+void CWriter::Write(const AtomicNotifyExpr& expr) {
+  std::string func;
+  switch (expr.opcode) {
+    case Opcode::MemoryAtomicNotify:
+      func = "memory_atomic_notify";
+      break;
+    default:
+      WABT_UNREACHABLE;
+  }
+
+  Memory* memory = module_->memories[module_->GetMemoryIndex(expr.memidx)];
+  func = GetMemoryAPIString(*memory, func);
+
+  Type result_type = expr.opcode.GetResultType();
+  Write(StackVar(1, result_type), " = ", func,
+        "(wasm_rt_local_memory_base, wasm_rt_local_memory_size, ");
+  Write(ExternalInstancePtr(ModuleFieldType::Memory, memory->name), ", ");
+  WriteMemoryAddress(1, memory, expr.offset);
+  Write(", ", StackVar(0), ");", Newline());
+  DropTypes(2);
   PushType(result_type);
 }
 
