@@ -582,4 +582,116 @@ R"w2c_template(DEFINE_ATOMIC_CMP_XCHG(i64_atomic_rmw_cmpxchg, u64, u64);
 R"w2c_template(
 #define atomic_fence() atomic_thread_fence(memory_order_seq_cst)
 )w2c_template"
+R"w2c_template(
+#define LOAD_DATA_SHARED(m, o, i, s)               \
+)w2c_template"
+R"w2c_template(  do {                                             \
+)w2c_template"
+R"w2c_template(    RANGE_CHECK((&m), o, s);                       \
+)w2c_template"
+R"w2c_template(    load_data((u8*)(uintptr_t)&(m).data[o], i, s); \
+)w2c_template"
+R"w2c_template(  } while (0)
+)w2c_template"
+R"w2c_template(
+static inline void memory_fill_shared(wasm_rt_shared_memory_t* mem,
+)w2c_template"
+R"w2c_template(                                      u64 d,
+)w2c_template"
+R"w2c_template(                                      u32 val,
+)w2c_template"
+R"w2c_template(                                      u64 n) {
+)w2c_template"
+R"w2c_template(  RANGE_CHECK(mem, d, n);
+)w2c_template"
+R"w2c_template(  memset((void*)(uintptr_t)&mem->data[d], val, n);
+)w2c_template"
+R"w2c_template(}
+)w2c_template"
+R"w2c_template(
+static inline void memory_copy_shared(wasm_rt_shared_memory_t* dest,
+)w2c_template"
+R"w2c_template(                                      const wasm_rt_shared_memory_t* src,
+)w2c_template"
+R"w2c_template(                                      u64 dest_addr,
+)w2c_template"
+R"w2c_template(                                      u64 src_addr,
+)w2c_template"
+R"w2c_template(                                      u64 n) {
+)w2c_template"
+R"w2c_template(  RANGE_CHECK(dest, dest_addr, n);
+)w2c_template"
+R"w2c_template(  RANGE_CHECK(src, src_addr, n);
+)w2c_template"
+R"w2c_template(  memmove((void*)(uintptr_t)&dest->data[dest_addr],
+)w2c_template"
+R"w2c_template(          (const void*)(uintptr_t)&src->data[src_addr], n);
+)w2c_template"
+R"w2c_template(}
+)w2c_template"
+R"w2c_template(
+static inline void memory_copy_shared_src_unshared(
+)w2c_template"
+R"w2c_template(    wasm_rt_shared_memory_t* dest,
+)w2c_template"
+R"w2c_template(    const wasm_rt_memory_t* src,
+)w2c_template"
+R"w2c_template(    u64 dest_addr,
+)w2c_template"
+R"w2c_template(    u64 src_addr,
+)w2c_template"
+R"w2c_template(    u64 n) {
+)w2c_template"
+R"w2c_template(  RANGE_CHECK(dest, dest_addr, n);
+)w2c_template"
+R"w2c_template(  RANGE_CHECK(src, src_addr, n);
+)w2c_template"
+R"w2c_template(  memmove((void*)(uintptr_t)&dest->data[dest_addr], &src->data[src_addr], n);
+)w2c_template"
+R"w2c_template(}
+)w2c_template"
+R"w2c_template(
+static inline void memory_copy_unshared_src_shared(
+)w2c_template"
+R"w2c_template(    wasm_rt_memory_t* dest,
+)w2c_template"
+R"w2c_template(    const wasm_rt_shared_memory_t* src,
+)w2c_template"
+R"w2c_template(    u64 dest_addr,
+)w2c_template"
+R"w2c_template(    u64 src_addr,
+)w2c_template"
+R"w2c_template(    u64 n) {
+)w2c_template"
+R"w2c_template(  RANGE_CHECK(dest, dest_addr, n);
+)w2c_template"
+R"w2c_template(  RANGE_CHECK(src, src_addr, n);
+)w2c_template"
+R"w2c_template(  memmove(&dest->data[dest_addr], (const void*)(uintptr_t)&src->data[src_addr],
+)w2c_template"
+R"w2c_template(          n);
+)w2c_template"
+R"w2c_template(}
+)w2c_template"
+R"w2c_template(
+static inline void memory_init_shared(wasm_rt_shared_memory_t* dest,
+)w2c_template"
+R"w2c_template(                                      const u8* src,
+)w2c_template"
+R"w2c_template(                                      u32 src_size,
+)w2c_template"
+R"w2c_template(                                      u64 dest_addr,
+)w2c_template"
+R"w2c_template(                                      u32 src_addr,
+)w2c_template"
+R"w2c_template(                                      u32 n) {
+)w2c_template"
+R"w2c_template(  if (UNLIKELY(src_addr + (uint64_t)n > src_size))
+)w2c_template"
+R"w2c_template(    TRAP(OOB);
+)w2c_template"
+R"w2c_template(  LOAD_DATA_SHARED((*dest), dest_addr, src + src_addr, n);
+)w2c_template"
+R"w2c_template(}
+)w2c_template"
 ;
