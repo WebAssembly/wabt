@@ -78,7 +78,129 @@ R"w2c_template(// defined and regular pointers otherwse. memcpy into the local w
 )w2c_template"
 R"w2c_template(// in both cases.
 )w2c_template"
-R"w2c_template(#define DEFINE_SIMD_LOAD_FUNC(name, func, t)                               \
+R"w2c_template(#ifdef WASM_RT_C11_AVAILABLE
+)w2c_template"
+R"w2c_template(#define DEFINE_SIMD_LOAD_FUNC_SHARED(name, func, t)                           \
+)w2c_template"
+R"w2c_template(  static inline v128 name##_shared_unchecked(                                 \
+)w2c_template"
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base, wasm_rt_shared_memory_t* mem, \
+)w2c_template"
+R"w2c_template(      u64 addr) {                                                             \
+)w2c_template"
+R"w2c_template(    (void)wasm_rt_local_memory_base;                                          \
+)w2c_template"
+R"w2c_template(    t simd_mem_value;                                                         \
+)w2c_template"
+R"w2c_template(    wasm_rt_memcpy(&simd_mem_value, (const void*)(uintptr_t)&mem->data[addr], \
+)w2c_template"
+R"w2c_template(                   sizeof(t));                                                \
+)w2c_template"
+R"w2c_template(    simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);                  \
+)w2c_template"
+R"w2c_template(    v128 result = func(&simd_mem_value);                                      \
+)w2c_template"
+R"w2c_template(    SIMD_FORCE_READ(result);                                                  \
+)w2c_template"
+R"w2c_template(    return result;                                                            \
+)w2c_template"
+R"w2c_template(  }                                                                           \
+)w2c_template"
+R"w2c_template(  DEF_MEM_CHECKS0(name##_shared, _shared_, t, return, v128);
+)w2c_template"
+R"w2c_template(
+#define DEFINE_SIMD_LOAD_LANE_SHARED(name, func, t, lane)                     \
+)w2c_template"
+R"w2c_template(  static inline v128 name##_shared_unchecked(                                 \
+)w2c_template"
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base, wasm_rt_shared_memory_t* mem, \
+)w2c_template"
+R"w2c_template(      u64 addr, v128 vec) {                                                   \
+)w2c_template"
+R"w2c_template(    (void)wasm_rt_local_memory_base;                                          \
+)w2c_template"
+R"w2c_template(    t simd_mem_value;                                                         \
+)w2c_template"
+R"w2c_template(    wasm_rt_memcpy(&simd_mem_value, (const void*)(uintptr_t)&mem->data[addr], \
+)w2c_template"
+R"w2c_template(                   sizeof(t));                                                \
+)w2c_template"
+R"w2c_template(    simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);                  \
+)w2c_template"
+R"w2c_template(    v128 result = func(&simd_mem_value, vec, lane);                           \
+)w2c_template"
+R"w2c_template(    SIMD_FORCE_READ(result);                                                  \
+)w2c_template"
+R"w2c_template(    return result;                                                            \
+)w2c_template"
+R"w2c_template(  }                                                                           \
+)w2c_template"
+R"w2c_template(  DEF_MEM_CHECKS1(name##_shared, _shared_, t, return, v128, v128);
+)w2c_template"
+R"w2c_template(
+#define DEFINE_SIMD_STORE_SHARED(name, t)                                     \
+)w2c_template"
+R"w2c_template(  static inline void name##_shared_unchecked(                                 \
+)w2c_template"
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base, wasm_rt_shared_memory_t* mem, \
+)w2c_template"
+R"w2c_template(      u64 addr, v128 value) {                                                 \
+)w2c_template"
+R"w2c_template(    (void)wasm_rt_local_memory_base;                                          \
+)w2c_template"
+R"w2c_template(    t simd_mem_value;                                                         \
+)w2c_template"
+R"w2c_template(    simde_wasm_v128_store(&simd_mem_value, value);                            \
+)w2c_template"
+R"w2c_template(    simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);                  \
+)w2c_template"
+R"w2c_template(    wasm_rt_memcpy((void*)(uintptr_t)&mem->data[addr], &simd_mem_value,       \
+)w2c_template"
+R"w2c_template(                   sizeof(t));                                                \
+)w2c_template"
+R"w2c_template(  }                                                                           \
+)w2c_template"
+R"w2c_template(  DEF_MEM_CHECKS1(name##_shared, _shared_, t, , void, v128);
+)w2c_template"
+R"w2c_template(
+#define DEFINE_SIMD_STORE_LANE_SHARED(name, func, t, lane)                    \
+)w2c_template"
+R"w2c_template(  static inline void name##_shared_unchecked(                                 \
+)w2c_template"
+R"w2c_template(      uint8_t* const wasm_rt_local_memory_base, wasm_rt_shared_memory_t* mem, \
+)w2c_template"
+R"w2c_template(      u64 addr, v128 value) {                                                 \
+)w2c_template"
+R"w2c_template(    (void)wasm_rt_local_memory_base;                                          \
+)w2c_template"
+R"w2c_template(    t simd_mem_value;                                                         \
+)w2c_template"
+R"w2c_template(    func(&simd_mem_value, value, lane);                                       \
+)w2c_template"
+R"w2c_template(    simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);                  \
+)w2c_template"
+R"w2c_template(    wasm_rt_memcpy((void*)(uintptr_t)&mem->data[addr], &simd_mem_value,       \
+)w2c_template"
+R"w2c_template(                   sizeof(t));                                                \
+)w2c_template"
+R"w2c_template(  }                                                                           \
+)w2c_template"
+R"w2c_template(  DEF_MEM_CHECKS1(name##_shared, _shared_, t, , void, v128);
+)w2c_template"
+R"w2c_template(#else
+)w2c_template"
+R"w2c_template(#define DEFINE_SIMD_LOAD_FUNC_SHARED(name, func, t)
+)w2c_template"
+R"w2c_template(#define DEFINE_SIMD_LOAD_LANE_SHARED(name, func, t, lane)
+)w2c_template"
+R"w2c_template(#define DEFINE_SIMD_STORE_SHARED(name, t)
+)w2c_template"
+R"w2c_template(#define DEFINE_SIMD_STORE_LANE_SHARED(name, func, t, lane)
+)w2c_template"
+R"w2c_template(#endif
+)w2c_template"
+R"w2c_template(
+#define DEFINE_SIMD_LOAD_FUNC(name, func, t)                               \
 )w2c_template"
 R"w2c_template(  static inline v128 name##_unchecked(                                     \
 )w2c_template"
@@ -100,7 +222,9 @@ R"w2c_template(    return result;                                               
 )w2c_template"
 R"w2c_template(  }                                                                        \
 )w2c_template"
-R"w2c_template(  DEF_MEM_CHECKS0(name, _, t, return, v128);
+R"w2c_template(  DEF_MEM_CHECKS0(name, _, t, return, v128);                               \
+)w2c_template"
+R"w2c_template(  DEFINE_SIMD_LOAD_FUNC_SHARED(name, func, t)
 )w2c_template"
 R"w2c_template(
 #define DEFINE_SIMD_LOAD_LANE(name, func, t, lane)                         \
@@ -125,7 +249,9 @@ R"w2c_template(    return result;                                               
 )w2c_template"
 R"w2c_template(  }                                                                        \
 )w2c_template"
-R"w2c_template(  DEF_MEM_CHECKS1(name, _, t, return, v128, v128);
+R"w2c_template(  DEF_MEM_CHECKS1(name, _, t, return, v128, v128);                         \
+)w2c_template"
+R"w2c_template(  DEFINE_SIMD_LOAD_LANE_SHARED(name, func, t, lane)
 )w2c_template"
 R"w2c_template(
 #define DEFINE_SIMD_STORE(name, t)                                         \
@@ -146,7 +272,9 @@ R"w2c_template(    wasm_rt_memcpy(MEM_ADDR_MEMOP(mem, addr), &simd_mem_value, si
 )w2c_template"
 R"w2c_template(  }                                                                        \
 )w2c_template"
-R"w2c_template(  DEF_MEM_CHECKS1(name, _, t, , void, v128);
+R"w2c_template(  DEF_MEM_CHECKS1(name, _, t, , void, v128);                               \
+)w2c_template"
+R"w2c_template(  DEFINE_SIMD_STORE_SHARED(name, t)
 )w2c_template"
 R"w2c_template(
 #define DEFINE_SIMD_STORE_LANE(name, func, t, lane)                        \
@@ -167,7 +295,9 @@ R"w2c_template(    wasm_rt_memcpy(MEM_ADDR_MEMOP(mem, addr), &simd_mem_value, si
 )w2c_template"
 R"w2c_template(  }                                                                        \
 )w2c_template"
-R"w2c_template(  DEF_MEM_CHECKS1(name, _, t, , void, v128);
+R"w2c_template(  DEF_MEM_CHECKS1(name, _, t, , void, v128);                               \
+)w2c_template"
+R"w2c_template(  DEFINE_SIMD_STORE_LANE_SHARED(name, func, t, lane)
 )w2c_template"
 R"w2c_template(
 // clang-format off
