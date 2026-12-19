@@ -698,6 +698,28 @@ uint64_t wasm_rt_grow_memory_shared(wasm_rt_shared_memory_t*, uint64_t pages);
 
 /** Shared memory version of wasm_rt_free_memory */
 void wasm_rt_free_memory_shared(wasm_rt_shared_memory_t*);
+
+/**
+ * Wait on a 32-bit or 64-bit word in shared linear memory.
+ * `expected` is already in linear-memory (little-endian) byte order.
+ * Returns 0 ("ok" / woken by notify), 1 ("not-equal"), or 2 ("timed-out").
+ */
+uint32_t wasm_rt_atomic_wait32(wasm_rt_shared_memory_t* memory,
+                               uint64_t addr,
+                               uint32_t expected,
+                               int64_t timeout_ns);
+uint32_t wasm_rt_atomic_wait64(wasm_rt_shared_memory_t* memory,
+                               uint64_t addr,
+                               uint64_t expected,
+                               int64_t timeout_ns);
+
+/**
+ * Wake up to `count` waiters blocked on `(memory, addr)` in FIFO order.
+ * Returns the number of waiters woken.
+ */
+uint32_t wasm_rt_atomic_notify(wasm_rt_shared_memory_t* memory,
+                               uint64_t addr,
+                               uint32_t count);
 #endif
 
 /**

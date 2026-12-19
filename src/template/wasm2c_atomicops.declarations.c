@@ -300,4 +300,98 @@ DEFINE_ATOMIC_CMP_XCHG(i64_atomic_rmw16_cmpxchg_u, u64, u16);
 DEFINE_ATOMIC_CMP_XCHG(i64_atomic_rmw32_cmpxchg_u, u64, u32);
 DEFINE_ATOMIC_CMP_XCHG(i64_atomic_rmw_cmpxchg, u64, u64);
 
+static inline u32 memory_atomic_wait32_unchecked(
+    uint8_t* const wasm_rt_local_memory_base,
+    wasm_rt_memory_t* mem,
+    u64 addr,
+    u32 expected,
+    u64 timeout) {
+  (void)wasm_rt_local_memory_base;
+  (void)mem;
+  (void)expected;
+  (void)timeout;
+  ATOMIC_ALIGNMENT_CHECK(addr, u32);
+  TRAP(OOB);
+  return 0;
+}
+DEF_MEM_CHECKS2(memory_atomic_wait32, _, u32, return, u32, u32, u64)
+
+static inline u32 memory_atomic_wait32_shared_unchecked(
+    uint8_t* const wasm_rt_local_memory_base,
+    wasm_rt_shared_memory_t* mem,
+    u64 addr,
+    u32 expected,
+    u64 timeout) {
+  (void)wasm_rt_local_memory_base;
+  ATOMIC_ALIGNMENT_CHECK(addr, u32);
+  return wasm_rt_atomic_wait32(mem, addr, WASM_ADJUST_ENDIAN_u32(expected),
+                               (int64_t)timeout);
+}
+DEF_MEM_CHECKS2(memory_atomic_wait32_shared,
+                _shared_,
+                u32,
+                return,
+                u32,
+                u32,
+                u64)
+
+static inline u32 memory_atomic_wait64_unchecked(
+    uint8_t* const wasm_rt_local_memory_base,
+    wasm_rt_memory_t* mem,
+    u64 addr,
+    u64 expected,
+    u64 timeout) {
+  (void)wasm_rt_local_memory_base;
+  (void)mem;
+  (void)expected;
+  (void)timeout;
+  ATOMIC_ALIGNMENT_CHECK(addr, u64);
+  TRAP(OOB);
+  return 0;
+}
+DEF_MEM_CHECKS2(memory_atomic_wait64, _, u64, return, u32, u64, u64)
+
+static inline u32 memory_atomic_wait64_shared_unchecked(
+    uint8_t* const wasm_rt_local_memory_base,
+    wasm_rt_shared_memory_t* mem,
+    u64 addr,
+    u64 expected,
+    u64 timeout) {
+  (void)wasm_rt_local_memory_base;
+  ATOMIC_ALIGNMENT_CHECK(addr, u64);
+  return wasm_rt_atomic_wait64(mem, addr, WASM_ADJUST_ENDIAN_u64(expected),
+                               (int64_t)timeout);
+}
+DEF_MEM_CHECKS2(memory_atomic_wait64_shared,
+                _shared_,
+                u64,
+                return,
+                u32,
+                u64,
+                u64)
+
+static inline u32 memory_atomic_notify_unchecked(
+    uint8_t* const wasm_rt_local_memory_base,
+    wasm_rt_memory_t* mem,
+    u64 addr,
+    u32 count) {
+  (void)wasm_rt_local_memory_base;
+  (void)mem;
+  (void)count;
+  ATOMIC_ALIGNMENT_CHECK(addr, u32);
+  return 0;
+}
+DEF_MEM_CHECKS1(memory_atomic_notify, _, u32, return, u32, u32)
+
+static inline u32 memory_atomic_notify_shared_unchecked(
+    uint8_t* const wasm_rt_local_memory_base,
+    wasm_rt_shared_memory_t* mem,
+    u64 addr,
+    u32 count) {
+  (void)wasm_rt_local_memory_base;
+  ATOMIC_ALIGNMENT_CHECK(addr, u32);
+  return wasm_rt_atomic_notify(mem, addr, count);
+}
+DEF_MEM_CHECKS1(memory_atomic_notify_shared, _shared_, u32, return, u32, u32)
+
 #define atomic_fence() atomic_thread_fence(memory_order_seq_cst)

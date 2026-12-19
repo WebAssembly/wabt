@@ -1,0 +1,62 @@
+;;; TOOL: run-spec-wasm2c
+;;; ARGS*: --enable-threads
+;; Exercise memory.atomic.wait32, memory.atomic.wait64, and memory.atomic.notify
+;; on shared and unshared memories.
+(module
+  (memory 1 1 shared)
+
+  (func (export "init") (param $value i64)
+    (i64.store (i32.const 0) (local.get $value)))
+
+  (func (export "wait32") (param $addr i32) (param $expected i32) (param $timeout i64) (result i32)
+    (memory.atomic.wait32 (local.get $addr) (local.get $expected) (local.get $timeout)))
+
+  (func (export "wait64") (param $addr i32) (param $expected i64) (param $timeout i64) (result i32)
+    (memory.atomic.wait64 (local.get $addr) (local.get $expected) (local.get $timeout)))
+
+  (func (export "notify") (param $addr i32) (param $count i32) (result i32)
+    (memory.atomic.notify (local.get $addr) (local.get $count)))
+)
+
+(invoke "init" (i64.const 0x0000ffffffffffff))
+;; not-equal
+(assert_return (invoke "wait32" (i32.const 0) (i32.const 0) (i64.const 0)) (i32.const 1))
+(assert_return (invoke "wait64" (i32.const 0) (i64.const 0) (i64.const 0)) (i32.const 1))
+;; upper 32 bits differ on wait64
+(assert_return (invoke "wait64" (i32.const 0) (i64.const 0x12340000ffffffff) (i64.const 0)) (i32.const 1))
+;; equal with 0 timeout -> timed-out (2)
+(assert_return (invoke "wait32" (i32.const 0) (i32.const -1) (i64.const 0)) (i32.const 2))
+(assert_return (invoke "wait64" (i32.const 0) (i64.const 0x0000ffffffffffff) (i64.const 0)) (i32.const 2))
+;; equal with short positive timeout -> timed-out (2)
+(assert_return (invoke "wait32" (i32.const 0) (i32.const -1) (i64.const 1000000)) (i32.const 2))
+(assert_return (invoke "wait64" (i32.const 0) (i64.const 0x0000ffffffffffff) (i64.const 1000000)) (i32.const 2))
+;; notify with no waiters -> 0
+(assert_return (invoke "notify" (i32.const 0) (i32.const 0)) (i32.const 0))
+(assert_return (invoke "notify" (i32.const 0) (i32.const 5)) (i32.const 0))
+;; traps: unaligned and out-of-bounds
+(assert_trap (invoke "wait32" (i32.const 2) (i32.const 0) (i64.const 0)) "unaligned")
+(assert_trap (invoke "wait64" (i32.const 4) (i64.const 0) (i64.const 0)) "unaligned")
+(assert_trap (invoke "notify" (i32.const 2) (i32.const 1)) "unaligned")
+(assert_trap (invoke "wait32" (i32.const 65536) (i32.const 0) (i64.const 0)) "out of bounds")
+(assert_trap (invoke "wait64" (i32.const 65536) (i64.const 0) (i64.const 0)) "out of bounds")
+(assert_trap (invoke "notify" (i32.const 65536) (i32.const 1)) "out of bounds")
+
+;; unshared memory: notify returns 0; wait traps
+(module
+  (memory 1 1)
+
+  (func (export "unshared_notify") (param $addr i32) (param $count i32) (result i32)
+    (memory.atomic.notify (local.get $addr) (local.get $count)))
+
+  (func (export "unshared_wait32") (param $addr i32) (result i32)
+    (memory.atomic.wait32 (local.get $addr) (i32.const 0) (i64.const 0)))
+
+  (func (export "unshared_wait64") (param $addr i32) (result i32)
+    (memory.atomic.wait64 (local.get $addr) (i64.const 0) (i64.const 0)))
+)
+(assert_return (invoke "unshared_notify" (i32.const 0) (i32.const 5)) (i32.const 0))
+(assert_trap (invoke "unshared_wait32" (i32.const 0)) "out of bounds")
+(assert_trap (invoke "unshared_wait64" (i32.const 0)) "out of bounds")
+(;; STDOUT ;;;
+18/18 tests passed.
+;;; STDOUT ;;)
