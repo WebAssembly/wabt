@@ -1,0 +1,26 @@
+;;; TOOL: wat2wasm
+;;; ERROR: 1
+(module
+  (func $f)
+  (func (param i32)
+    local.get 4294967296
+    drop
+    block
+      br 0x100000000
+    end
+    call 4294967296)
+  (export "e" (func 4294967296)))
+(;; STDERR ;;;
+out/test/parse/bad-index-out-of-range.txt:6:15: error: invalid int "4294967296"
+    local.get 4294967296
+              ^^^^^^^^^^
+out/test/parse/bad-index-out-of-range.txt:9:10: error: invalid int "0x100000000"
+      br 0x100000000
+         ^^^^^^^^^^^
+out/test/parse/bad-index-out-of-range.txt:11:10: error: invalid int "4294967296"
+    call 4294967296)
+         ^^^^^^^^^^
+out/test/parse/bad-index-out-of-range.txt:12:21: error: invalid int "4294967296"
+  (export "e" (func 4294967296)))
+                    ^^^^^^^^^^
+;;; STDERR ;;)
