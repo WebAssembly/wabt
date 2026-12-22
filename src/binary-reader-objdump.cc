@@ -726,16 +726,17 @@ void BinaryReaderObjdumpDisassemble::LogOpcode(const char* fmt, ...) {
 
   last_opcode_end = state->offset;
 
-  // Print relocation after then full (potentially multi-line) instruction.
-  if (options_->relocs &&
-      next_reloc < objdump_state_->code_relocations.size()) {
+  // Print relocations after the full (potentially multi-line) instruction.
+  while (options_->relocs &&
+         next_reloc < objdump_state_->code_relocations.size()) {
     const Reloc& reloc = objdump_state_->code_relocations[next_reloc];
     Offset code_start = GetSectionStart(BinarySection::Code);
     Offset abs_offset = code_start + reloc.offset;
-    if (last_opcode_end > abs_offset) {
-      PrintRelocation(reloc, abs_offset);
-      next_reloc++;
+    if (last_opcode_end <= abs_offset) {
+      break;
     }
+    PrintRelocation(reloc, abs_offset);
+    next_reloc++;
   }
 }
 
