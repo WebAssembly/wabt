@@ -70,8 +70,8 @@ Code Disassembly:
  000054: 11 80 80 80 80 00 80 80 80 | call_indirect 0 <env.timport> (type 0)
  00005d: 80 00                      | 
            000055: R_WASM_TYPE_INDEX_LEB 0
- 00005f: 10 80 80 80 80 00          | call 0 <env.b>
            00005a: R_WASM_TABLE_NUMBER_LEB 4 <env.timport>
- 000065: 0b                         | end
+ 00005f: 10 80 80 80 80 00          | call 0 <env.b>
            000060: R_WASM_FUNCTION_INDEX_LEB 0 <env.b>
+ 000065: 0b                         | end
 ;;; STDOUT ;;)
