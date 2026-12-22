@@ -1,0 +1,23 @@
+;;; TOOL: run-objdump-gen-wasm
+;;; ARGS: -x
+;;; ERROR: 1
+magic
+version
+section_code[0x7f]  ;; Skipped, but still counted
+section_size[0]
+section("foo") {}
+(;; STDERR ;;;
+000000a: error: invalid section code: 127
+;;; STDERR ;;)
+(;; STDOUT ;;;
+
+objdump-unknown-section-code.wasm:	file format wasm 0x1
+
+Section Details:
+
+Custom:
+ - name: "foo"
+
+Code Disassembly:
+
+;;; STDOUT ;;)

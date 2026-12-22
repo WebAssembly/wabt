@@ -101,8 +101,11 @@ Result BinaryReaderObjdumpBase::BeginSection(Index section_index,
                                              BinarySection section_code,
                                              Offset size) {
   section_starts_[static_cast<size_t>(section_code)] = state->offset;
-  section_types_.push_back(section_code);
-  section_reloc_bases_.push_back(state->offset);
+  // The reader skips a section with an unknown code, but still counts it.
+  section_types_.resize(section_index + 1);
+  section_types_[section_index] = section_code;
+  section_reloc_bases_.resize(section_index + 1);
+  section_reloc_bases_[section_index] = state->offset;
   return Result::Ok;
 }
 
