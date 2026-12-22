@@ -77,6 +77,9 @@ class BinaryReaderObjdumpBase : public BinaryReaderNop {
   Offset section_starts_[kBinarySectionCount];
   // Map of section index to section type
   std::vector<BinarySection> section_types_;
+  // Map of section index to the file offset that relocations are relative to
+  std::vector<Offset> section_reloc_bases_;
+  Offset reloc_section_base_ = 0;
   bool section_found_ = false;
   std::string module_name_;
   Opcode current_opcode = Opcode::Unreachable;
@@ -98,7 +101,11 @@ Result BinaryReaderObjdumpBase::BeginSection(Index section_index,
                                              BinarySection section_code,
                                              Offset size) {
   section_starts_[static_cast<size_t>(section_code)] = state->offset;
-  section_types_.push_back(section_code);
+  // The reader skips a section with an unknown code, but still counts it.
+  section_types_.resize(section_index + 1);
+  section_types_[section_index] = section_code;
+  section_reloc_bases_.resize(section_index + 1);
+  section_reloc_bases_[section_index] = state->offset;
   return Result::Ok;
 }
 
@@ -228,6 +235,7 @@ Result BinaryReaderObjdumpBase::OnRelocCount(Index count, Index section_index) {
     return Result::Error;
   }
   reloc_section_ = section_types_[section_index];
+  reloc_section_base_ = section_reloc_bases_[section_index];
   return Result::Ok;
 }
 
@@ -1346,6 +1354,8 @@ BinaryReaderObjdump::BinaryReaderObjdump(ByteSpan data,
 Result BinaryReaderObjdump::BeginCustomSection(Index section_index,
                                                Offset size,
                                                std::string_view section_name) {
+  // Relocations in a custom section do not count the section name.
+  section_reloc_bases_[section_index] = state->offset;
   PrintDetails(" - name: \"" PRIstringview "\"\n",
                WABT_PRINTF_STRING_VIEW_ARG(section_name));
   if (options_->mode == ObjdumpMode::Headers) {
@@ -2193,7 +2203,7 @@ Result BinaryReaderObjdump::OnReloc(RelocType type,
                                     Offset offset,
                                     Index index,
                                     uint32_t addend) {
-  Offset total_offset = GetSectionStart(reloc_section_) + offset;
+  Offset total_offset = reloc_section_base_ + offset;
   PrintDetails("   - %-18s offset=%#08" PRIoffset "(file=%#08" PRIoffset ") ",
                GetRelocTypeName(type), offset, total_offset);
   if (type == RelocType::TypeIndexLEB) {
