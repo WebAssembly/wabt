@@ -1,0 +1,26 @@
+;;; TOOL: wat2wasm
+;;; ERROR: 1
+(module
+  (tag $e)
+
+  ;; flat
+  (func
+    try
+    catch_all
+    catch $e
+    end)
+
+  ;; folded
+  (func
+    (try
+      (do)
+      (catch_all)
+      (catch $e))))
+(;; STDERR ;;;
+out/test/parse/expr/bad-try-catch-after-catch-all.txt:10:5: error: catch after catch_all not allowed
+    catch $e
+    ^^^^^
+out/test/parse/expr/bad-try-catch-after-catch-all.txt:18:8: error: catch after catch_all not allowed
+      (catch $e))))
+       ^^^^^
+;;; STDERR ;;)
