@@ -1,0 +1,21 @@
+;;; TOOL: run-spec-wasm2c
+;;; ARGS: --debug-names
+;; A defined function named like the generated name of the unnamed spectest
+;; global import ($spectest.global_i64) must run with this module's own
+;; instance: it reads the module's own global, not the host's struct.
+(module
+  (import "spectest" "global_i64" (global i64))
+  (import "spectest" "print_i32" (func $print (param i32)))
+  (global $mine (mut i64) (i64.const 4660))
+  (type $get (func (result i64)))
+  (table 1 funcref)
+  (func $id (param i64) (result i64) (local.get 0))
+  (func $spectest.global_i64 (type $get) (return_call $id (global.get $mine)))
+  (elem declare func $spectest.global_i64)
+  (func (export "run") (result i64)
+    (table.set (i32.const 0) (ref.func $spectest.global_i64))
+    (call_indirect (type $get) (i32.const 0))))
+(assert_return (invoke "run") (i64.const 4660))
+(;; STDOUT ;;;
+1/1 tests passed.
+;;; STDOUT ;;)
