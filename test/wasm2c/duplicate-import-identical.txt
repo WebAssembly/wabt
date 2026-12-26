@@ -1,0 +1,20 @@
+;;; RUN: %(wat2wasm)s %(in_file)s -o %(temp_file)s.wasm
+;;; RUN: %(wasm2c)s %(temp_file)s.wasm -o %(temp_file)s.c
+(module
+  (import "e" "f" (func (param i32) (result i32)))
+  (import "e" "f" (func (param i32) (result i32)))
+  (import "e" "g" (global (mut i32)))
+  (import "e" "g" (global (mut i32)))
+  (import "e" "m" (memory 1 2))
+  (import "e" "m" (memory 1 2))
+  (import "e" "t" (table 1 2 funcref))
+  (import "e" "t" (table 1 2 funcref))
+  (import "e" "x" (tag (param i32)))
+  (import "e" "x" (tag (param i32))))
+(;; STDERR ;;;
+warning: duplicate import declaration "e" "f"
+warning: duplicate import declaration "e" "g"
+warning: duplicate import declaration "e" "m"
+warning: duplicate import declaration "e" "t"
+warning: duplicate import declaration "e" "x"
+;;; STDERR ;;)

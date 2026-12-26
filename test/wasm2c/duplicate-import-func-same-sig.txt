@@ -1,0 +1,10 @@
+;;; RUN: %(wat2wasm)s %(in_file)s -o %(temp_file)s.wasm
+;;; RUN: %(wasm2c)s %(temp_file)s.wasm -o %(temp_file)s.c
+(module
+  (type $a (func (param i32) (result i32)))
+  (type $b (func (param i32) (result i32)))
+  (import "e" "f" (func (type $a)))
+  (import "e" "f" (func (type $b))))
+(;; STDERR ;;;
+warning: duplicate import declaration "e" "f"
+;;; STDERR ;;)
