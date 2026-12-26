@@ -1814,22 +1814,76 @@ void CWriter::WriteTags() {
   }
 }
 
+// Whether two imports of the same kind declare the same type. A duplicate
+// import is mapped to a single C symbol (see DefineImportName), so both
+// declarations must agree on everything the generated code bakes in from
+// the declaration: function and tag signatures, global value types, table
+// element types, and the memory/table properties that select the C type
+// or the generated access routines (shared, 64-bit, page size).
+//
+// Declared limits (initial/max) are not part of this identity: they are
+// constraints that the provided object is matched against when linking,
+// and the generated code reads the object's actual limits at run time.
+// The same memory or table may therefore be imported more than once with
+// different limits, as the multi-memory spec tests do. A global's
+// mutability is likewise not baked into the generated code (an imported
+// global is accessed through the same host accessor either way), and a
+// mutable global satisfies a read-only import of the same value type.
+static bool ImportTypesEqual(const Import* lhs, const Import* rhs) {
+  assert(lhs->kind() == rhs->kind());
+  switch (lhs->kind()) {
+    case ExternalKind::Func:
+      return cast<FuncImport>(lhs)->func.decl.sig ==
+             cast<FuncImport>(rhs)->func.decl.sig;
+    case ExternalKind::Tag:
+      return cast<TagImport>(lhs)->tag.decl.sig ==
+             cast<TagImport>(rhs)->tag.decl.sig;
+    case ExternalKind::Global:
+      return cast<GlobalImport>(lhs)->global.type ==
+             cast<GlobalImport>(rhs)->global.type;
+    case ExternalKind::Table: {
+      const Table& lhs_table = cast<TableImport>(lhs)->table;
+      const Table& rhs_table = cast<TableImport>(rhs)->table;
+      return lhs_table.elem_type == rhs_table.elem_type &&
+             lhs_table.elem_limits.is_64 == rhs_table.elem_limits.is_64 &&
+             lhs_table.elem_limits.is_shared == rhs_table.elem_limits.is_shared;
+    }
+    case ExternalKind::Memory: {
+      const Memory& lhs_memory = cast<MemoryImport>(lhs)->memory;
+      const Memory& rhs_memory = cast<MemoryImport>(rhs)->memory;
+      return lhs_memory.page_limits.is_64 == rhs_memory.page_limits.is_64 &&
+             lhs_memory.page_limits.is_shared ==
+                 rhs_memory.page_limits.is_shared &&
+             lhs_memory.page_size == rhs_memory.page_size;
+    }
+  }
+  return false;
+}
+
 Result CWriter::ComputeUniqueImports() {
   using modname_name_pair = std::pair<std::string, std::string>;
   std::map<modname_name_pair, const Import*> import_map;
   for (const Import* import : module_->imports) {
     // After emplacing, the returned bool says whether the insert happened;
     // i.e., was there already an import with the same modname and name?
-    // If there was, make sure it was at least the same kind of import.
+    // If there was, make sure it was at least the same kind of import, and
+    // that both declarations have the same type.
     const auto iterator_and_insertion_bool = import_map.emplace(
         modname_name_pair(import->module_name, import->field_name), import);
     if (!iterator_and_insertion_bool.second) {
-      if (iterator_and_insertion_bool.first->second->kind() != import->kind()) {
+      const Import* first = iterator_and_insertion_bool.first->second;
+      if (first->kind() != import->kind()) {
         fprintf(stderr,
                 "error: contradictory import declaration: \"%s\".\"%s\" is "
                 "imported as both a %s and a %s\n",
                 import->module_name.c_str(), import->field_name.c_str(),
-                GetKindName(iterator_and_insertion_bool.first->second->kind()),
+                GetKindName(first->kind()), GetKindName(import->kind()));
+        return Result::Error;
+      } else if (!ImportTypesEqual(first, import)) {
+        fprintf(stderr,
+                "error: contradictory import declaration: \"%s\".\"%s\" is "
+                "imported as a %s with two different types\n",
+                import->module_name.c_str(), import->field_name.c_str(),
                 GetKindName(import->kind()));
         return Result::Error;
       } else {

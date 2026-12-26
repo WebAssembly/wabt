@@ -1,0 +1,9 @@
+;;; RUN: %(wat2wasm)s %(in_file)s -o %(temp_file)s.wasm
+;;; RUN: %(wasm2c)s %(temp_file)s.wasm -o %(temp_file)s.c
+;;; ERROR: 1
+(module
+  (import "e" "t" (tag (param funcref)))
+  (import "e" "t" (tag (param i64 i64 i64 i64))))
+(;; STDERR ;;;
+error: contradictory import declaration: "e"."t" is imported as a tag with two different types
+;;; STDERR ;;)
