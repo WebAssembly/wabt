@@ -1,0 +1,50 @@
+;;; TOOL: run-spec-wasm2c
+(module
+  (tag $a)
+  (tag $b)
+  (tag $p (param i32))
+
+  ;; The typed catch runs, so no part of the catch_all may run.
+  (func (export "empty-catch") (result i32) (local $x i32)
+    (try
+      (do (throw $a))
+      (catch $a)
+      (catch_all
+        (local.set $x (i32.const 1))
+        (local.set $x (i32.const 2))))
+    (local.get $x))
+
+  ;; Tag 0 is $a, 1 is $p, and anything else is $b (only caught by catch_all).
+  (func (export "select") (param $tag i32) (result i32) (local $x i32)
+    (try
+      (do
+        (if (i32.eqz (local.get $tag)) (then (throw $a)))
+        (if (i32.eq (local.get $tag) (i32.const 1))
+          (then (throw $p (i32.const 20))))
+        (throw $b))
+      (catch $a
+        (local.set $x (i32.add (local.get $x) (i32.const 10))))
+      (catch $p
+        (local.set $x (i32.add (local.get $x))))
+      (catch_all
+        (local.set $x (i32.add (local.get $x) (i32.const 100)))
+        (local.set $x (i32.add (local.get $x) (i32.const 200)))))
+    (local.get $x))
+
+  ;; An empty catch_all must still produce valid C.
+  (func (export "empty-catch-all") (result i32) (local $x i32)
+    (try
+      (do (throw $b))
+      (catch $a (local.set $x (i32.const 1)))
+      (catch_all))
+    (local.get $x))
+)
+
+(assert_return (invoke "empty-catch") (i32.const 0))
+(assert_return (invoke "select" (i32.const 0)) (i32.const 10))
+(assert_return (invoke "select" (i32.const 1)) (i32.const 20))
+(assert_return (invoke "select" (i32.const 2)) (i32.const 300))
+(assert_return (invoke "empty-catch-all") (i32.const 0))
+(;; STDOUT ;;;
+5/5 tests passed.
+;;; STDOUT ;;)

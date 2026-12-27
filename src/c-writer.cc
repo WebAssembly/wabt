@@ -3527,7 +3527,7 @@ void CWriter::WriteTryCatch(const TryExpr& tryexpr) {
 
 void CWriter::Write(const Catch& c) {
   if (c.IsCatchAll()) {
-    Write(c.exprs);
+    Write(OpenBrace(), c.exprs, CloseBrace(), Newline());
     return;
   }
 
@@ -3665,7 +3665,9 @@ void CWriter::Write(const TryTableExpr& try_table_expr) {
 }
 
 void CWriter::Write(const TableCatch& c) {
-  if (!c.IsCatchAll()) {
+  if (c.IsCatchAll()) {
+    Write(OpenBrace());
+  } else {
     Write("if (wasm_rt_exception_tag() == ",
           TagSymbol(module_->GetTag(c.tag)->name), ") ", OpenBrace());
 
@@ -3693,8 +3695,9 @@ void CWriter::Write(const TableCatch& c) {
   }
 
   Write(GotoLabel(c.target), Newline());
-  if (!c.IsCatchAll()) {
-    Write(CloseBrace());
+  Write(CloseBrace());
+  if (c.IsCatchAll()) {
+    Write(Newline());
   }
 }
 
