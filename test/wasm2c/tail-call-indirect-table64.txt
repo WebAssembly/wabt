@@ -1,0 +1,54 @@
+;;; TOOL: run-spec-wasm2c
+;; A return_call_indirect on a 64-bit table must tail-call the entry at the
+;; index that was bounds- and type-checked (the i64 index), not the entry at
+;; whatever i32 value was last left at the same stack depth. Each exported
+;; function below leaves the seed 1 as an i32 at that depth while checking
+;; a different entry, so a mix-up calls the wrong function.
+(module
+  (type $v (func (result i64)))
+  (type $w (func (param i32) (result i64)))
+  (type $p (func (param i32) (result i64)))
+  (table $t i64 5 funcref)
+  (func $one (result i64) (i64.const 1))
+  (func $two (result i64) (i64.const 2))
+  (func $a (type $v) (return_call $one))
+  (func $b (type $w) (return_call $two))
+  (func $add (type $p)
+    (i64.add (i64.extend_i32_s (local.get 0)) (i64.const 100)))
+  (func $plain (type $v) (i64.const 7))
+  ;; Entry 4 has a tail-callable form (its own body tail-calls), unlike
+  ;; entry 2, so calling it exercises the spill in the tail-call branch.
+  (func $addtc (type $p) (return_call $add (local.get 0)))
+  (elem (table $t) (i64.const 0) func $a $b $add $plain $addtc)
+  ;; Entry 0 is checked; the seed left on the stack must not redirect the
+  ;; tail call to entry 1, whose type does not match the checked type.
+  (func (export "run") (param $seed i32) (result i64)
+    (drop (local.get $seed))
+    (return_call_indirect $t (type $v) (i64.const 0)))
+  ;; Same, with a parameter to spill to the tail call stack: entry 4 is
+  ;; checked and receives the argument 42.
+  (func (export "runp") (param $seed i32) (result i64)
+    (drop (local.get $seed))
+    (return_call_indirect $t (type $p) (i32.const 42) (i64.const 4)))
+  ;; Entry 3 has no tail-callable form, so the fallback call runs; it is
+  ;; already correct and must stay correct.
+  (func (export "runplain") (param $seed i32) (result i64)
+    (drop (local.get $seed))
+    (return_call_indirect $t (type $v) (i64.const 3)))
+  ;; A tail-call callee whose own body is a table64 return_call_indirect
+  ;; with a stale i32 at the index depth.
+  (func $tc64 (type $v) (local $scratch i32)
+    (local.set $scratch (i32.const 1))
+    (drop (local.get $scratch))
+    (return_call_indirect $t (type $v) (i64.const 0)))
+  (func (export "chain") (result i64) (return_call $tc64)))
+(assert_return (invoke "run" (i32.const 0)) (i64.const 1))
+(assert_return (invoke "run" (i32.const 1)) (i64.const 1))
+(assert_return (invoke "runp" (i32.const 0)) (i64.const 142))
+(assert_return (invoke "runp" (i32.const 1)) (i64.const 142))
+(assert_return (invoke "runplain" (i32.const 0)) (i64.const 7))
+(assert_return (invoke "runplain" (i32.const 1)) (i64.const 7))
+(assert_return (invoke "chain") (i64.const 1))
+(;; STDOUT ;;;
+7/7 tests passed.
+;;; STDOUT ;;)
