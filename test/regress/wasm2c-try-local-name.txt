@@ -1,0 +1,17 @@
+;;; TOOL: run-spec-wasm2c
+;;; ARGS: --debug-names
+(module
+  (tag $e)
+  (func (export "local-like-try-var") (result i32)
+    (local $T0_outer_target i32) (local $T0_unwind_target i32)
+    (local.set $T0_outer_target (i32.const 1))
+    (local.set $T0_unwind_target (i32.const 2))
+    (try $T0 (result i32)
+      (do (i32.add (local.get $T0_outer_target) (local.get $T0_unwind_target)))
+      (catch $e (i32.const 0))))
+)
+
+(assert_return (invoke "local-like-try-var") (i32.const 3))
+(;; STDOUT ;;;
+1/1 tests passed.
+;;; STDOUT ;;)
