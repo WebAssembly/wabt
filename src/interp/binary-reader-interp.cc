@@ -318,11 +318,9 @@ class BinaryReaderInterp : public BinaryReaderNop {
                             Index* out_drop_count,
                             Index* out_keep_count);
   Result GetReturnDropKeepCount(Index* out_drop_count, Index* out_keep_count);
-  Result GetReturnCallDropKeepCount(const FuncType&,
-                                    size_t orig_type_stack_size,
-                                    Index keep_extra,
-                                    Index* out_drop_count,
-                                    Index* out_keep_count);
+  Result EmitReturnCallCleanup(const FuncType&,
+                               size_t orig_type_stack_size,
+                               Index keep_extra);
   Result BeginInitExpr(FuncDesc* init_func);
   Result EndInitExpr();
 
@@ -457,18 +455,19 @@ Result BinaryReaderInterp::GetReturnDropKeepCount(Index* out_drop_count,
   return Result::Ok;
 }
 
-Result BinaryReaderInterp::GetReturnCallDropKeepCount(
-    const FuncType& func_type,
-    size_t orig_type_stack_size,
-    Index keep_extra,
-    Index* out_drop_count,
-    Index* out_keep_count) {
+Result BinaryReaderInterp::EmitReturnCallCleanup(const FuncType& func_type,
+                                                 size_t orig_type_stack_size,
+                                                 Index keep_extra) {
   Index keep_count = static_cast<Index>(func_type.params.size()) + keep_extra;
-  *out_drop_count =
+  Index drop_count =
       (orig_type_stack_size >= keep_count ? orig_type_stack_size - keep_count
                                           : 0) +
       validator_.GetLocalCount();
-  *out_keep_count = keep_count;
+  Index catch_drop_count;
+  CHECK_RESULT(
+      validator_.GetCatchCount(label_stack_.size() - 1, &catch_drop_count));
+  istream_.EmitDropKeep(drop_count, keep_count);
+  istream_.EmitCatchDrop(catch_drop_count);
   return Result::Ok;
 }
 
@@ -1246,15 +1245,8 @@ Result BinaryReaderInterp::OnReturnCallExpr(Index func_index) {
   CHECK_RESULT(
       validator_.OnReturnCall(GetLocation(), Var(func_index, GetLocation())));
 
-  FuncType& func_type = func_types_[func_index];
-
-  Index drop_count, keep_count, catch_drop_count;
-  CHECK_RESULT(GetReturnCallDropKeepCount(func_type, orig_type_stack_size, 0,
-                                          &drop_count, &keep_count));
   CHECK_RESULT(
-      validator_.GetCatchCount(label_stack_.size() - 1, &catch_drop_count));
-  istream_.EmitDropKeep(drop_count, keep_count);
-  istream_.EmitCatchDrop(catch_drop_count);
+      EmitReturnCallCleanup(func_types_[func_index], orig_type_stack_size, 0));
 
   if (func_index >= num_func_imports()) {
     istream_.Emit(Opcode::InterpAdjustFrameForReturnCall, func_index);
@@ -1278,24 +1270,23 @@ Result BinaryReaderInterp::OnReturnCallIndirectExpr(Index sig_index,
       GetLocation(), Var(sig_index, GetLocation()),
       Var(table_index, GetLocation())));
 
-  FuncType& func_type = module_.func_types[sig_index];
-
-  Index drop_count, keep_count, catch_drop_count;
-  // +1 to include the index of the function.
-  CHECK_RESULT(GetReturnCallDropKeepCount(func_type, orig_type_stack_size, +1,
-                                          &drop_count, &keep_count));
-  CHECK_RESULT(
-      validator_.GetCatchCount(label_stack_.size() - 1, &catch_drop_count));
-  istream_.EmitDropKeep(drop_count, keep_count);
-  istream_.EmitCatchDrop(catch_drop_count);
+  // Keep the table index above the arguments.
+  CHECK_RESULT(EmitReturnCallCleanup(module_.func_types[sig_index],
+                                     orig_type_stack_size, 1));
   istream_.Emit(Opcode::ReturnCallIndirect, table_index, sig_index);
   return Result::Ok;
 }
 
 Result BinaryReaderInterp::OnReturnCallRefExpr(Type sig_type) {
+  // Capture type stack size before validation sets the block to unreachable.
+  size_t orig_type_stack_size = validator_.type_stack_size();
   CHECK_RESULT(
       validator_.OnReturnCallRef(GetLocation(), Var(sig_type, GetLocation())));
   assert(sig_type == Type::RefNull);
+  // Keep the function reference above the arguments.
+  CHECK_RESULT(
+      EmitReturnCallCleanup(module_.func_types[sig_type.GetReferenceIndex()],
+                            orig_type_stack_size, 1));
   istream_.Emit(Opcode::ReturnCallRef);
   return Result::Ok;
 }

@@ -1,0 +1,26 @@
+;;; TOOL: run-interp
+;;; ARGS*: --enable-function-references
+(module
+  (type $void (func))
+  (type $unary (func (param i32) (result i32)))
+  (elem declare func $times7)
+  (func $times7 (type $unary)
+    local.get 0
+    i32.const 7
+    i32.mul)
+
+  (func $tail (type $unary)
+    local.get 0
+    ref.func $times7
+    return_call_ref $unary)
+
+  ;; Only the result of the tail call should remain above the caller's 100.
+  (func (export "main") (result i32)
+    i32.const 100
+    i32.const 4
+    call $tail
+    i32.add)
+)
+(;; STDOUT ;;;
+main() => i32:128
+;;; STDOUT ;;)
