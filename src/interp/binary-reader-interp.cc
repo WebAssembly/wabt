@@ -1643,10 +1643,14 @@ Result BinaryReaderInterp::OnTryExpr(Type sig_type) {
   u32 exn_stack_height;
   CHECK_RESULT(
       validator_.GetCatchCount(label_stack_.size() - 1, &exn_stack_height));
-  // NOTE: *NOT* GetLocalCount. we don't count the parameters, as they're not
-  // part of the frame.
-  u32 value_stack_height = validator_.type_stack_size() + local_count_;
   CHECK_RESULT(validator_.OnTry(GetLocation(), sig_type));
+  SharedValidator::Label* label;
+  CHECK_RESULT(validator_.GetLabel(0, &label));
+  // NOTE: *NOT* GetLocalCount. we don't count the parameters, as they're not
+  // part of the frame. Use type_stack_limit so try block parameters are not
+  // left on the value stack when unwinding to a catch handler.
+  u32 value_stack_height =
+      static_cast<u32>(label->type_stack_limit) + local_count_;
   // Push a label that tracks mapping of exn -> catch
   PushLabel(LabelKind::Try, Istream::kInvalidOffset, Istream::kInvalidOffset,
             func_->handlers.size());

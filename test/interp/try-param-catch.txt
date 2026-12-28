@@ -1,0 +1,40 @@
+;;; TOOL: run-interp
+(module
+  (type $ft (func (result i32)))
+  (tag $e (param i32))
+  (table $t 1 1 funcref)
+  (func $f0 (result i32) (i32.const 77))
+  (elem declare func $f0)
+
+  (func (export "try-param-value") (result i32)
+    (local $a i32)
+    (local.set $a (i32.const 11))
+    (i32.const 1)
+    (i32.const 2)
+    (try (param i32 i32) (result i32)
+      (do
+        (drop)
+        (drop)
+        (throw $e (i32.const 7)))
+      (catch $e
+        (drop)
+        (local.get $a))))
+
+  (func (export "try-param-ref") (result i32)
+    (local $r funcref)
+    (local.set $r (ref.func $f0))
+    (i64.const -1)
+    (try (param i64) (result i32)
+      (do
+        (throw $e (i32.const 0)))
+      (catch $e
+        (drop)
+        (i32.const 0)
+        (local.get $r)
+        (table.set $t)
+        (call_indirect (type $ft) (i32.const 0)))))
+)
+(;; STDOUT ;;;
+try-param-value() => i32:11
+try-param-ref() => i32:77
+;;; STDOUT ;;)
