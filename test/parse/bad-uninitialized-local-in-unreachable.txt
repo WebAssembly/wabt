@@ -1,0 +1,79 @@
+;;; TOOL: wat2wasm
+;;; ARGS: --enable-function-references
+;;; ERROR: 1
+(module
+  (type $sig (func (result i32)))
+  (table 1 funcref)
+  (func $callee (type $sig)
+    i32.const 0
+  )
+  (func (result i32)
+    (local (ref func))
+    block
+      br 0
+      local.get 0
+      drop
+    end
+    i32.const 42
+  )
+  (func (result i32)
+    (local (ref func))
+    block
+      i32.const 0
+      br_table 0 0
+      local.get 0
+      drop
+    end
+    i32.const 42
+  )
+  (func (result i32)
+    (local (ref func))
+    i32.const 42
+    return
+    local.get 0
+    drop
+    i32.const 42
+  )
+  (func (result i32)
+    (local (ref func))
+    return_call $callee
+    local.get 0
+    drop
+    i32.const 42
+  )
+  (func (result i32)
+    (local (ref func))
+    i32.const 0
+    return_call_indirect (type $sig)
+    local.get 0
+    drop
+    i32.const 42
+  )
+  (func (result i32)
+    (local (ref func))
+    unreachable
+    local.get 0
+    drop
+    i32.const 42
+  )
+)
+(;; STDERR ;;;
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:14:17: error: uninitialized local reference
+      local.get 0
+                ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:24:17: error: uninitialized local reference
+      local.get 0
+                ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:33:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:40:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:48:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:55:15: error: uninitialized local reference
+    local.get 0
+              ^
+;;; STDERR ;;)
