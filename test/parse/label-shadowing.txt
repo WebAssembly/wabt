@@ -1,0 +1,16 @@
+;;; TOOL: wat2wasm
+;; A nested label with the same name shadows the outer one; leaving the
+;; inner block restores the outer binding. Unnamed blocks still count
+;; towards branch depth.
+(module
+  (func
+    (block $x
+      (block $x
+        (br $x))
+      (br $x))
+    (block $y
+      (loop $y
+        (br $y)))
+    (block
+      (block $z
+        (br $z)))))
