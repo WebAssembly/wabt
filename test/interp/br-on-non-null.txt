@@ -1,0 +1,172 @@
+;;; TOOL: run-interp
+;;; ARGS*: --enable-function-references
+(module
+  (func $f)
+  (elem declare func $f)
+
+  ;; Extra operand below the reference must be dropped by the branch.
+  (func (export "poc") (result i32)
+    i32.const 100
+    block (result i32)
+      block (result (ref func))
+        i32.const 777
+        ref.func $f
+        br_on_non_null 0
+        unreachable
+      end
+      drop
+      i32.const 5
+    end
+    i32.add)
+
+  ;; Several extra operands below the kept values.
+  (func (export "many_extras") (result i32)
+    i32.const 100
+    block (result i32)
+      block (result (ref func))
+        i32.const 10
+        i32.const 20
+        i32.const 30
+        ref.func $f
+        br_on_non_null 0
+        unreachable
+      end
+      drop
+      i32.const 5
+    end
+    i32.add)
+
+  ;; No extra operand below the reference.
+  (func (export "no_extra") (result i32)
+    block (result (ref func))
+      ref.func $f
+      br_on_non_null 0
+      unreachable
+    end
+    drop
+    i32.const 9)
+
+  ;; Label arity 0: the branch drops the reference itself as well as
+  ;; the extra operand below it.
+  (func (export "arity0") (result i32)
+    block (result i32)
+      i32.const 11
+      block
+        i32.const 22
+        ref.func $f
+        br_on_non_null 0
+        unreachable
+      end
+    end)
+
+  ;; Label arity 2: the reference is the last label value, with an
+  ;; i32 kept below it and an extra operand below both.
+  (func (export "arity2") (result i32)
+    i32.const 1000
+    block (result i32 (ref func))
+      i32.const 111
+      i32.const 42
+      ref.func $f
+      br_on_non_null 0
+      unreachable
+    end
+    drop
+    i32.add)
+
+  ;; Not taken: a null reference falls through and is consumed; the
+  ;; rest of the stack is untouched.
+  (func (export "not_taken") (result i32)
+    block (result (ref func))
+      i32.const 33
+      ref.null func
+      br_on_non_null 0
+      drop
+      ref.func $f
+    end
+    drop
+    i32.const 44)
+
+  ;; br_on_null, taken: the label values do not include the reference.
+  (func (export "on_null_taken") (result i32)
+    block (result i32)
+      i32.const 55
+      ref.null func
+      br_on_null 0
+      drop
+      drop
+      i32.const 66
+    end)
+
+  ;; br_on_null, not taken: the reference stays on the stack.
+  (func (export "on_null_not_taken") (result i32)
+    block (result i32)
+      i32.const 55
+      ref.func $f
+      br_on_null 0
+      drop
+      drop
+      i32.const 66
+    end)
+
+  ;; br_if with an extra operand below the label value.
+  (func (export "br_if_taken") (result i32)
+    block (result i32)
+      i32.const 77
+      i32.const 88
+      i32.const 1
+      br_if 0
+      drop
+      drop
+      i32.const 99
+    end)
+
+  ;; Branch to an outer label (depth 1), with an extra operand at
+  ;; each level.
+  (func (export "nested_outer") (result i32)
+    i32.const 1000
+    block (result (ref func))
+      i32.const 300
+      block (result (ref func))
+        i32.const 400
+        ref.func $f
+        br_on_non_null 1
+        unreachable
+      end
+      unreachable
+    end
+    drop
+    i32.const 7
+    i32.add)
+
+  ;; Branch out of a try block to an outer label.
+  (func (export "in_try") (result i32)
+    i32.const 100
+    block (result i32)
+      block (result (ref func))
+        try (result (ref func))
+          i32.const 777
+          ref.func $f
+          br_on_non_null 1
+          unreachable
+        catch_all
+          ref.func $f
+        end
+      end
+      drop
+      i32.const 5
+    end
+    i32.add)
+)
+(;; STDOUT ;;;
+poc() => i32:105
+many_extras() => i32:105
+no_extra() => i32:9
+arity0() => i32:11
+arity2() => i32:1042
+not_taken() => i32:44
+on_null_taken() => i32:55
+on_null_not_taken() => i32:66
+br_if_taken() => i32:88
+nested_outer() => i32:1007
+in_try() => i32:105
+;;; STDOUT ;;)
