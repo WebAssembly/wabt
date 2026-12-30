@@ -3206,7 +3206,7 @@ void CWriter::FinishReturnCall() {
     Write(CloseBrace(), Newline());
   }
 
-  Write(CloseBrace(), Newline(), "goto ", LabelName(kImplicitFuncLabel), ";",
+  Write(CloseBrace(), Newline(), GotoLabel(Var(label_stack_.size() - 1, {})),
         Newline());
 }
 
@@ -4364,7 +4364,7 @@ void CWriter::Write(const ExprList& exprs) {
         if (!IsImport(func.name) && !func.features_used.tailcall) {
           // make normal call, then return
           Write(ExprList{std::make_unique<CallExpr>(inst->var, inst->loc)});
-          Write("goto ", LabelName(kImplicitFuncLabel), ";", Newline());
+          Write(GotoLabel(Var(label_stack_.size() - 1, {})), Newline());
           return;
         }
 

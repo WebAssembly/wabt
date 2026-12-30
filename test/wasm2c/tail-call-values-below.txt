@@ -1,0 +1,58 @@
+;;; TOOL: run-spec-wasm2c
+;; A tail call drops the values below its operands, so the results of the callee
+;; become the results of the function wherever they were on the stack.
+(module
+  (type $t (func (param i32) (result i32)))
+  (type $m (func (param i32) (result i32 i64 i32)))
+  (table funcref (elem $plain $tail $plain-multi $tail-multi))
+
+  ;; $plain has no tail-callable form, $tail has one.
+  (func $plain (type $t) (i32.add (local.get 0) (i32.const 1)))
+  (func $tail (type $t) (return_call $plain (local.get 0)))
+  (func $plain-multi (type $m)
+    (local.get 0) (i64.const 20) (i32.const 30))
+  (func $tail-multi (type $m) (return_call $plain-multi (local.get 0)))
+
+  (func $direct-plain (export "direct-plain") (type $t)
+    (i32.const 99) (return_call $plain (local.get 0)))
+  (func (export "direct-tail") (type $t)
+    (i32.const 99) (return_call $tail (local.get 0)))
+  (func (export "indirect") (param i32 i32) (result i32)
+    (i32.const 99)
+    (return_call_indirect (type $t) (local.get 0) (local.get 1)))
+  (func (export "in-block") (type $t)
+    (i32.const 99)
+    (block (result i32)
+      (i32.const 98)
+      (if (local.get 0) (then (return_call $tail (local.get 0)))))
+    (drop))
+  ;; $direct-plain runs in its tail-callable form here.
+  (func (export "chain") (type $t)
+    (return_call $direct-plain (local.get 0)))
+
+  (func (export "direct-plain-multi") (type $m)
+    (i32.const 99) (i64.const 98) (return_call $plain-multi (local.get 0)))
+  (func (export "direct-tail-multi") (type $m)
+    (i32.const 99) (i64.const 98) (return_call $tail-multi (local.get 0)))
+  (func (export "indirect-multi") (param i32 i32) (result i32 i64 i32)
+    (i32.const 99) (i64.const 98)
+    (return_call_indirect (type $m) (local.get 0) (local.get 1))))
+
+(assert_return (invoke "direct-plain" (i32.const 1)) (i32.const 2))
+(assert_return (invoke "direct-tail" (i32.const 1)) (i32.const 2))
+(assert_return (invoke "indirect" (i32.const 1) (i32.const 0)) (i32.const 2))
+(assert_return (invoke "indirect" (i32.const 1) (i32.const 1)) (i32.const 2))
+(assert_return (invoke "in-block" (i32.const 0)) (i32.const 99))
+(assert_return (invoke "in-block" (i32.const 1)) (i32.const 2))
+(assert_return (invoke "chain" (i32.const 1)) (i32.const 2))
+(assert_return (invoke "direct-plain-multi" (i32.const 10))
+  (i32.const 10) (i64.const 20) (i32.const 30))
+(assert_return (invoke "direct-tail-multi" (i32.const 10))
+  (i32.const 10) (i64.const 20) (i32.const 30))
+(assert_return (invoke "indirect-multi" (i32.const 10) (i32.const 2))
+  (i32.const 10) (i64.const 20) (i32.const 30))
+(assert_return (invoke "indirect-multi" (i32.const 10) (i32.const 3))
+  (i32.const 10) (i64.const 20) (i32.const 30))
+(;; STDOUT ;;;
+11/11 tests passed.
+;;; STDOUT ;;)
