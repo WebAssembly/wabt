@@ -67,8 +67,8 @@ Code Disassembly:
  000045: 11 80 80 80 80 00 80 80 80 | call_indirect 0 <t> (type 0)
  00004e: 80 00                      | 
            000046: R_WASM_TYPE_INDEX_LEB 0
- 000050: 10 80 80 80 80 00          | call 0 <env.b>
            00004b: R_WASM_TABLE_NUMBER_LEB 4 <t>
- 000056: 0b                         | end
+ 000050: 10 80 80 80 80 00          | call 0 <env.b>
            000051: R_WASM_FUNCTION_INDEX_LEB 0 <env.b>
+ 000056: 0b                         | end
 ;;; STDOUT ;;)

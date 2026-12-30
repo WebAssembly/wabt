@@ -90,6 +90,6 @@ Code Disassembly:
  00007a: 11 82 80 80 80 00 80 80 80 | call_indirect 0 (type 2)
  000083: 80 00                      | 
            00007b: R_WASM_TYPE_INDEX_LEB 2
- 000085: 0b                         | end
            000080: R_WASM_TABLE_NUMBER_LEB 3 <>
+ 000085: 0b                         | end
 ;;; STDOUT ;;)
