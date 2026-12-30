@@ -3122,6 +3122,8 @@ Result BinaryReader::ReadDataSection(Offset section_size) {
   for (Index i = 0; i < num_data_segments_; ++i) {
     uint32_t flags;
     CHECK_RESULT(ReadU32Leb128(&flags, "data segment flags"));
+    // Data segment flags only go up to SegExplicitIndex. SegFlagMax is the
+    // ceiling for element segment flags, which also define SegUseElemExprs.
     ERROR_IF(flags > SegExplicitIndex, "invalid data segment flags: %#x",
              flags);
     ERROR_IF(flags != 0 && !options_.features.bulk_memory_enabled(),
