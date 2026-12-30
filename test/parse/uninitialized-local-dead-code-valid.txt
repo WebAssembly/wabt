@@ -1,7 +1,7 @@
 ;;; TOOL: wat2wasm
 ;;; ARGS: --enable-function-references
 (module
-  (func (result i32)
+  (func
     (local (ref func))
     ref.func 0
     local.set 0
@@ -10,9 +10,8 @@
       local.get 0
       drop
     end
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     block
       br 0
@@ -21,7 +20,6 @@
       local.get 0
       drop
     end
-    i32.const 42
   )
   (elem declare func 0)
 )

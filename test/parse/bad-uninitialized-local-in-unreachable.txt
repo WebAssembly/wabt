@@ -2,21 +2,19 @@
 ;;; ARGS: --enable-function-references
 ;;; ERROR: 1
 (module
-  (type $sig (func (result i32)))
+  (type $sig (func))
   (table 1 funcref)
   (func $callee (type $sig)
-    i32.const 0
   )
-  (func (result i32)
+  (func
     (local (ref func))
     block
       br 0
       local.get 0
       drop
     end
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     block
       i32.const 0
@@ -24,39 +22,33 @@
       local.get 0
       drop
     end
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
-    i32.const 42
     return
     local.get 0
     drop
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     return_call $callee
     local.get 0
     drop
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     i32.const 0
     return_call_indirect (type $sig)
     local.get 0
     drop
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     unreachable
     local.get 0
     drop
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     block
       br 0
@@ -65,9 +57,8 @@
         drop
       end
     end
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     block
       block
@@ -78,9 +69,8 @@
       local.get 0
       drop
     end
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     block
       br 0
@@ -89,9 +79,8 @@
       local.get 0
       drop
     end
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     block
       br 0
@@ -103,9 +92,8 @@
         drop
       end
     end
-    i32.const 42
   )
-  (func (result i32)
+  (func
     (local (ref func))
     block
       block
@@ -120,7 +108,6 @@
         end
       end
     end
-    i32.const 42
   )
   (func (result i32)
     (local (ref func))
@@ -134,58 +121,65 @@
     i32.const 42
   )
   (tag $e)
-  (func (result i32)
+  (func
     (local (ref func))
     throw $e
     local.get 0
     drop
-    i32.const 42
+  )
+  (func (result (ref func))
+    (local (ref func))
+    unreachable
+    local.get 0
   )
 )
 (;; STDERR ;;;
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:14:17: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:13:17: error: uninitialized local reference
       local.get 0
                 ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:24:17: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:22:17: error: uninitialized local reference
       local.get 0
                 ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:33:15: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:29:15: error: uninitialized local reference
     local.get 0
               ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:40:15: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:35:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:42:15: error: uninitialized local reference
     local.get 0
               ^
 out/test/parse/bad-uninitialized-local-in-unreachable.txt:48:15: error: uninitialized local reference
     local.get 0
               ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:55:15: error: uninitialized local reference
-    local.get 0
-              ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:64:19: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:56:19: error: uninitialized local reference
         local.get 0
                   ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:75:19: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:66:19: error: uninitialized local reference
         local.get 0
                   ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:78:17: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:69:17: error: uninitialized local reference
       local.get 0
                 ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:89:17: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:79:17: error: uninitialized local reference
       local.get 0
                 ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:102:19: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:91:19: error: uninitialized local reference
         local.get 0
                   ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:116:25: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:104:25: error: uninitialized local reference
               local.get 0
                         ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:129:17: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:116:17: error: uninitialized local reference
       local.get 0
                 ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:132:15: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:119:15: error: uninitialized local reference
     local.get 0
               ^
-out/test/parse/bad-uninitialized-local-in-unreachable.txt:140:15: error: uninitialized local reference
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:127:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:133:15: error: uninitialized local reference
     local.get 0
               ^
 ;;; STDERR ;;)
