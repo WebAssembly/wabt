@@ -18,6 +18,7 @@
 #define WABT_BINARY_READER_OBJDUMP_H_
 
 #include <map>
+#include <set>
 #include <string>
 
 #include "wabt/common.h"
@@ -49,6 +50,7 @@ struct ObjdumpOptions {
   ObjdumpMode mode;
   const char* filename;
   const char* section_name;
+  std::set<Index> function_indices;  // Empty selects all function bodies.
 };
 
 struct ObjdumpSymbol {

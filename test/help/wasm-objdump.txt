@@ -15,6 +15,7 @@ options:
   -j, --section=SECTION        Select just one section
   -s, --full-contents          Print raw section contents
   -d, --disassemble            Disassemble function bodies
+      --functions=LIST         Limit disassembly to comma-separated function indices
       --debug                  Print extra debug information
   -x, --details                Show section details
   -r, --reloc                  Show relocations inline with disassembly
