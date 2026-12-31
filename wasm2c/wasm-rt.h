@@ -57,6 +57,19 @@ extern "C" {
 #endif
 #endif
 
+// Check for known platforms that should be defining WABT_BIG_ENDIAN
+#ifndef WABT_BIG_ENDIAN
+#define WABT_BIG_ENDIAN 0
+#endif
+
+#if !WABT_BIG_ENDIAN &&                                                    \
+    ((defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) &&          \
+      __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) ||                           \
+     defined(__BIG_ENDIAN__) || defined(__s390__) || defined(__s390x__) || \
+     defined(__sparc__) || defined(__sparc))
+#error "Expected WABT_BIG_ENDIAN to be defined on big endian platforms"
+#endif
+
 /**
  * Many devices don't implement the C11 threads.h. We use CriticalSection APIs
  * for Windows and pthreads on other platforms where threads are not available.
@@ -482,8 +495,6 @@ typedef void* wasm_rt_externref_t;
 typedef struct {
   /** The linear memory data, with a byte length of `size`. */
   uint8_t* data;
-  /** The location after the the reserved space for the linear memory data. */
-  uint8_t* data_end;
   /** The page size for this Memory object
       (always 64 KiB without the custom-page-sizes feature) */
   uint32_t page_size;
@@ -512,9 +523,6 @@ typedef struct {
    * volatile.
    */
   _Atomic volatile uint8_t* data;
-  /** The location one byte after the reserved space for the linear memory data.
-   * This includes any reserved pages that are not yet allocated. */
-  _Atomic volatile uint8_t* data_end;
   /** The page size for this Memory object
       (always 64 KiB without the custom-page-sizes feature) */
   uint32_t page_size;
@@ -658,15 +666,16 @@ void wasm_rt_allocate_memory(wasm_rt_memory_t*,
 
 /**
  * Grow a Memory object by `pages`, and return the previous page count. If
- * this new page count is greater than the maximum page count, the grow fails
- * and 0xffffffffu (UINT32_MAX) is returned instead.
+ * this new page count is greater than the maximum page count, or the memory
+ * cannot be allocated, the grow fails and UINT64_MAX ((uint64_t)-1) is returned
+ * instead.
  *
  *  ```
  *    wasm_rt_memory_t my_memory;
  *    ...
  *    // Grow memory by 10 pages.
- *    uint32_t old_page_size = wasm_rt_grow_memory(&my_memory, 10);
- *    if (old_page_size == UINT32_MAX) {
+ *    uint64_t old_page_size = wasm_rt_grow_memory(&my_memory, 10);
+ *    if (old_page_size == UINT64_MAX) {
  *      // Failed to grow memory.
  *    }
  *  ```
@@ -723,14 +732,14 @@ void wasm_rt_free_externref_table(wasm_rt_externref_table_t*);
 /**
  * Grow a Table object by `delta` elements (giving the new elements the value
  * `init`), and return the previous element count. If this new element count is
- * greater than the maximum element count, the grow fails and 0xffffffffu
- * (UINT32_MAX) is returned instead.
+ * greater than the maximum element count, or the table cannot be allocated, the
+ * grow fails and (uint64_t)-1 is returned instead.
  */
-uint32_t wasm_rt_grow_funcref_table(wasm_rt_funcref_table_t*,
-                                    uint32_t delta,
+uint64_t wasm_rt_grow_funcref_table(wasm_rt_funcref_table_t*,
+                                    uint64_t delta,
                                     wasm_rt_funcref_t init);
-uint32_t wasm_rt_grow_externref_table(wasm_rt_externref_table_t*,
-                                      uint32_t delta,
+uint64_t wasm_rt_grow_externref_table(wasm_rt_externref_table_t*,
+                                      uint64_t delta,
                                       wasm_rt_externref_t init);
 
 #ifdef __cplusplus

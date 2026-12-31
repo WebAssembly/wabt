@@ -92,10 +92,13 @@ void RemoveEscapes(std::string_view text, OutputIter dest) {
           src += 2;
 
           do {
-            if (Succeeded(ParseHexdigit(src[0], &digit))) {
-              scalar_value = (scalar_value << 4) | digit;
-            } else {
-              assert(0);
+            // The lexer already checked where each '_' is, so skip it here.
+            if (src[0] != '_') {
+              if (Succeeded(ParseHexdigit(src[0], &digit))) {
+                scalar_value = (scalar_value << 4) | digit;
+              } else {
+                assert(0);
+              }
             }
             src++;
           } while (src[0] != '}');
@@ -615,8 +618,7 @@ bool WastParser::PeekMatchExpr() {
 }
 
 bool WastParser::PeekMatchRefType() {
-  return (options_->features.function_references_enabled() ||
-          options_->features.exceptions_enabled()) &&
+  return options_->features.function_references_enabled() &&
          PeekMatchLpar(TokenType::Ref);
 }
 
