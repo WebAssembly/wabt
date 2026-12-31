@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -39,6 +40,23 @@ static std::vector<const char*> s_infiles;
 
 static std::unique_ptr<FileStream> s_log_stream;
 
+static void ParseFunctionIndices(const char* argument) {
+  const char* end = argument + strlen(argument);
+  const char* start = argument;
+  while (true) {
+    Index index;
+    auto [ptr, ec] = std::from_chars(start, end, index);
+    if (ec != std::errc{} || (ptr != end && *ptr != ',')) {
+      WABT_FATAL("invalid function index list: %s\n", argument);
+    }
+    s_objdump_options.function_indices.insert(index);
+    if (ptr == end) {
+      break;
+    }
+    start = ptr + 1;
+  }
+}
+
 static void ParseOptions(int argc, char** argv) {
   OptionParser parser("wasm-objdump", s_description);
 
@@ -51,6 +69,9 @@ static void ParseOptions(int argc, char** argv) {
                    []() { s_objdump_options.raw = true; });
   parser.AddOption('d', "disassemble", "Disassemble function bodies",
                    []() { s_objdump_options.disassemble = true; });
+  parser.AddOption(0, "functions", "LIST",
+                   "Limit disassembly to comma-separated function indices",
+                   ParseFunctionIndices);
   parser.AddOption("debug", "Print extra debug information", []() {
     s_objdump_options.debug = true;
     s_log_stream = FileStream::CreateStderr();

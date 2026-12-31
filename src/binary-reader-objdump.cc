@@ -571,6 +571,7 @@ class BinaryReaderObjdumpDisassemble : public BinaryReaderObjdumpBase {
   Index next_reloc = 0;
   Index current_function_index = 0;
   Index local_index_ = 0;
+  bool show_body_ = true;
   bool skip_next_opcode_ = false;
 };
 
@@ -628,7 +629,7 @@ Result BinaryReaderObjdumpDisassemble::OnLocalDeclCount(Index count) {
 Result BinaryReaderObjdumpDisassemble::OnLocalDecl(Index decl_index,
                                                    Index count,
                                                    Type type) {
-  if (!in_function_body) {
+  if (!in_function_body || !show_body_) {
     return Result::Ok;
   }
   Offset offset = current_opcode_offset;
@@ -664,7 +665,7 @@ void BinaryReaderObjdumpDisassemble::LogOpcode(const char* fmt, ...) {
   // so this should never be called for instructions outside of function bodies
   // (i.e. init expresions).
   assert(in_function_body);
-  if (skip_next_opcode_) {
+  if (!show_body_ || skip_next_opcode_) {
     skip_next_opcode_ = false;
     return;
   }
@@ -1008,6 +1009,21 @@ Result BinaryReaderObjdumpDisassemble::OnFunction(Index index,
 
 Result BinaryReaderObjdumpDisassemble::BeginFunctionBody(Index index,
                                                          Offset size) {
+  last_opcode_end = 0;
+  in_function_body = true;
+  const auto& indices = options_->function_indices;
+  show_body_ = indices.empty() || indices.count(index);
+  if (!show_body_) {
+    // Relocations from a hidden body must not appear under the next one.
+    if (options_->relocs) {
+      const auto& relocs = objdump_state_->code_relocations;
+      Offset end = state->offset + size - GetSectionStart(BinarySection::Code);
+      while (next_reloc < relocs.size() && relocs[next_reloc].offset < end) {
+        ++next_reloc;
+      }
+    }
+    return Result::Ok;
+  }
   printf("%06" PRIzx " func[%" PRIindex "]", GetPrintOffset(state->offset),
          index);
   auto name = GetFunctionName(index);
@@ -1016,8 +1032,6 @@ Result BinaryReaderObjdumpDisassemble::BeginFunctionBody(Index index,
   }
   printf(":\n");
 
-  last_opcode_end = 0;
-  in_function_body = true;
   current_function_index = index;
   auto type_index = objdump_state_->function_types[index];
   local_index_ = objdump_state_->function_param_counts[type_index];

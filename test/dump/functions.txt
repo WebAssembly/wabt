@@ -1,0 +1,22 @@
+;;; TOOL: run-objdump
+;;; ARGS0: -r
+;;; ARGS1: --functions=1,3
+(module
+  (import "env" "f" (func $f))
+  (func $first nop)
+  (func $hidden (local i32) call $f)
+  (func $last call $first))
+(;; STDOUT ;;;
+
+functions.wasm:	file format wasm 0x1
+
+Code Disassembly:
+
+000023 func[1] <first>:
+ 000024: 01                         | nop
+ 000025: 0b                         | end
+000032 func[3] <last>:
+ 000033: 10 81 80 80 80 00          | call 1 <first>
+           000034: R_WASM_FUNCTION_INDEX_LEB 1 <first>
+ 000039: 0b                         | end
+;;; STDOUT ;;)

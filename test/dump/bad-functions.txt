@@ -1,0 +1,5 @@
+;;; RUN: %(wasm-objdump)s --functions=1,,2 -d %(in_file)s
+;;; ERROR: 1
+(;; STDERR ;;;
+invalid function index list: 1,,2
+;;; STDERR ;;)
