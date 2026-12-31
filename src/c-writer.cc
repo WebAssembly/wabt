@@ -3632,7 +3632,8 @@ void CWriter::Write(const TryTableExpr& try_table_expr) {
   ResetTypeStack(mark);
   assert(!label_stack_.empty());
   assert(label_stack_.back().name == try_table_expr.block.label);
-  Write(LabelDecl(GetLocalName(try_table_expr.block.label, true)));
+  /* Catch targets are outside the try_table, so pop its label before writing
+   * the catch clauses.  The C label itself goes after them. */
   PopLabel();
 
   assert(!try_table_expr.catches.empty());
@@ -3659,6 +3660,7 @@ void CWriter::Write(const TryTableExpr& try_table_expr) {
   }
   Write(CloseBrace(), Newline()); /* end of catch blocks */
   Write(CloseBrace(), Newline()); /* end of try-catch */
+  Write(LabelDecl(GetLocalName(try_table_expr.block.label, true)));
 
   ResetTypeStack(mark);
   PushTypes(try_table_expr.block.decl.sig.result_types);
