@@ -75,6 +75,7 @@ option(USE_LSAN "Use leak sanitizer" OFF)
 option(USE_UBSAN "Use undefined behavior sanitizer" OFF)
 option(CODE_COVERAGE "Build with code coverage enabled" OFF)
 option(WITH_EXCEPTIONS "Build with exceptions enabled" OFF)
+option(WITH_BOUNDS_CHECKS "Check accesses to C++ standard library containers at run time" ON)
 option(WERROR "Build with warnings as errors" OFF)
 option(WABT_INSTALL_RULES "Include WABT's install() rules" "${PROJECT_IS_TOP_LEVEL}")
 # WASI support is still a work in progress.
@@ -145,6 +146,17 @@ if (CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif ()
 
 configure_file(src/config.h.in include/wabt/config.h @ONLY)
+
+if (WITH_BOUNDS_CHECKS)
+  # operator[] of std::vector, std::string and others then stops the program on
+  # an index that is out of range, also in release builds. These are the macros
+  # of libstdc++, libc++ and the MSVC standard library, in this order. Each
+  # library ignores the macros of the others.
+  add_compile_definitions(
+    $<$<COMPILE_LANGUAGE:CXX>:_GLIBCXX_ASSERTIONS>
+    $<$<COMPILE_LANGUAGE:CXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>
+    $<$<COMPILE_LANGUAGE:CXX>:_MSVC_STL_HARDENING=1>)
+endif ()
 
 
 if (COMPILER_IS_MSVC)
