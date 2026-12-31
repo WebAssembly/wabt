@@ -270,6 +270,16 @@ Result TypeChecker::CheckType(Type actual, Type expected) {
     return Result::Ok;
   }
 
+  // A non-nullable reference of unknown heap type (from dead code)
+  // is compatible with any reference type, but not with a
+  // non-reference type.
+  if (actual == Type::AnyRef) {
+    return expected.IsRef() ? Result::Ok : Result::Error;
+  }
+  if (expected == Type::AnyRef) {
+    return actual.IsRef() ? Result::Ok : Result::Error;
+  }
+
   Type::Enum actual_type = actual;
   Type::Enum expected_type = expected;
 
@@ -628,14 +638,12 @@ static Type convertRefNullToRef(Type type) {
     return type;
   }
 
-  if (type == Type::Any) {
-    // In unreachable code the operand type is unknown, but the
+  if (type == Type::Any || type == Type::AnyRef) {
+    // In unreachable code the operand heap type is unknown, but the
     // result of ref.as_non_null / br_on_null is still known to be a
     // non-nullable reference.  Pushing Type::Any would let it be
-    // used as e.g. an i32 operand.  There is no generic heap type
-    // in the type representation, so use a concrete non-nullable
-    // reference type.
-    return Type(Type::FuncRef, Type::ReferenceNonNull);
+    // used as e.g. an i32 operand, so use AnyRef instead.
+    return Type(Type::AnyRef);
   }
 
   assert(type.IsReferenceWithIndex());
@@ -645,18 +653,14 @@ static Type convertRefNullToRef(Type type) {
 Result TypeChecker::OnBrOnNonNull(Index depth) {
   Type actual;
   CHECK_RESULT(PopAndCheckReference(&actual, "br_on_non_null"));
-  if (actual != Type::Any) {
-    PushType(convertRefNullToRef(actual));
-  }
+  PushType(convertRefNullToRef(actual));
 
   Label* label;
   CHECK_RESULT(GetLabel(depth, &label));
   Result result = PopAndCheckSignature(label->br_types(), "br_on_non_null");
   PushTypes(label->br_types());
 
-  if (actual != Type::Any) {
-    result |= DropTypes(1);
-  }
+  result |= DropTypes(1);
   return result;
 }
 

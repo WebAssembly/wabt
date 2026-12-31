@@ -8,7 +8,7 @@
     i32.const 1
     i32.add))
 (;; STDERR ;;;
-out/test/typecheck/bad-ref-as-non-null-unreachable.txt:9:5: error: type mismatch in i32.add, expected [i32, i32] but got [(ref func), i32]
+out/test/typecheck/bad-ref-as-non-null-unreachable.txt:9:5: error: type mismatch in i32.add, expected [i32, i32] but got [(ref unknown), i32]
     i32.add))
     ^^^^^^^
 ;;; STDERR ;;)

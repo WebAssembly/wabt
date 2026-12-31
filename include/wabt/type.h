@@ -55,6 +55,7 @@ class Type {
     ___ = Void,         // Convenient for the opcode table in opcode.h
 
     Any = 0,   // Not actually specified, but useful for type-checking
+    AnyRef = 1,  // Non-nullable reference of unknown heap type (dead code)
     I8U = 4,   // Not actually specified, but used internally with load/store
     I16U = 6,  // Not actually specified, but used internally with load/store
     I32U = 7,  // Not actually specified, but used internally with load/store
@@ -101,7 +102,7 @@ class Type {
   bool IsRef() const {
     return enum_ == Type::ExternRef || enum_ == Type::FuncRef ||
            enum_ == Type::Reference || enum_ == Type::ExnRef ||
-           enum_ == Type::RefNull || enum_ == Type::Ref;
+           enum_ == Type::RefNull || enum_ == Type::Ref || enum_ == Type::AnyRef;
   }
 
   bool IsNullableRef() const {
@@ -111,7 +112,7 @@ class Type {
   }
 
   bool IsNonNullableRef() const {
-    return enum_ == Type::Ref ||
+    return enum_ == Type::Ref || enum_ == Type::AnyRef ||
            ((enum_ == Type::ExternRef || enum_ == Type::FuncRef) && type_index_ != ReferenceOrNull);
   }
 
@@ -139,6 +140,7 @@ class Type {
       case Type::Func:      return "func";
       case Type::Void:      return "void";
       case Type::Any:       return "any";
+      case Type::AnyRef:    return "(ref unknown)";
       case Type::FuncRef:
         return type_index_ == ReferenceOrNull ? "funcref" : "(ref func)";
       case Type::ExternRef:
@@ -205,6 +207,7 @@ class Type {
       case Type::Reference:
       case Type::Ref:
       case Type::RefNull:
+      case Type::AnyRef:
         return TypeVector(this, this + 1);
 
       default:
