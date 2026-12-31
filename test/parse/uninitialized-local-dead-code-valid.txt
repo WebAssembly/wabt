@@ -1,0 +1,25 @@
+;;; TOOL: wat2wasm
+;;; ARGS: --enable-function-references
+(module
+  (func
+    (local (ref func))
+    ref.func 0
+    local.set 0
+    block
+      br 0
+      local.get 0
+      drop
+    end
+  )
+  (func
+    (local (ref func))
+    block
+      br 0
+      ref.func 0
+      local.set 0
+      local.get 0
+      drop
+    end
+  )
+  (elem declare func 0)
+)
