@@ -2342,6 +2342,9 @@ Result WastParser::ParseInstrList(ExprList* exprs) {
         exprs->splice(exprs->end(), new_exprs);
       } else {
         result = Result::Error;
+        if (expr_depth_exceeded_) {
+          return result;
+        }
         CHECK_RESULT(Synchronize(IsInstr));
       }
     } else if (IsLparAnn(pair)) {
@@ -2368,7 +2371,32 @@ Result WastParser::ParseTerminatingInstrList(ExprList* exprs) {
   return result;
 }
 
+namespace {
+// Deeply nested blocks / folded expressions recurse through
+// ParseInstr/ParseExpr (via ParseBlockInstr/ParseBlock/ParseInstrList
+// and ParseExprList).  Without a bound, input such as 10000 nested
+// (block ...) forms overflows the C++ stack.  1000 levels is far
+// beyond hand-written code and stays well within a default 8 MiB
+// stack, including under AddressSanitizer.
+constexpr int kMaxExprDepth = 1000;
+}  // namespace
+
 Result WastParser::ParseInstr(ExprList* exprs) {
+  if (expr_depth_exceeded_) {
+    return Result::Error;
+  }
+  if (expr_depth_ >= kMaxExprDepth) {
+    expr_depth_exceeded_ = true;
+    Error(GetLocation(), "instruction nesting too deep");
+    return Result::Error;
+  }
+  ++expr_depth_;
+  Result result = ParseInstrInternal(exprs);
+  --expr_depth_;
+  return result;
+}
+
+Result WastParser::ParseInstrInternal(ExprList* exprs) {
   WABT_TRACE(ParseInstr);
   if (IsPlainInstr(Peek())) {
     std::unique_ptr<Expr> expr;
@@ -3494,6 +3522,9 @@ Result WastParser::ParseExprList(ExprList* exprs) {
       exprs->splice(exprs->end(), new_exprs);
     } else {
       result = Result::Error;
+      if (expr_depth_exceeded_) {
+        return result;
+      }
       CHECK_RESULT(Synchronize(IsExpr));
     }
   }
@@ -3501,6 +3532,21 @@ Result WastParser::ParseExprList(ExprList* exprs) {
 }
 
 Result WastParser::ParseExpr(ExprList* exprs) {
+  if (expr_depth_exceeded_) {
+    return Result::Error;
+  }
+  if (expr_depth_ >= kMaxExprDepth) {
+    expr_depth_exceeded_ = true;
+    Error(GetLocation(), "expression nesting too deep");
+    return Result::Error;
+  }
+  ++expr_depth_;
+  Result result = ParseExprInternal(exprs);
+  --expr_depth_;
+  return result;
+}
+
+Result WastParser::ParseExprInternal(ExprList* exprs) {
   WABT_TRACE(ParseExpr);
   if (!PeekMatch(TokenType::Lpar)) {
     return Result::Error;
