@@ -1,0 +1,18 @@
+;;; TOOL: run-gen-wasm-bad
+magic
+version
+section(MEMORY) {
+  count[1]
+  has_max[0]
+  initial[1]
+}
+section(DATA) {
+  count[1]
+  flags[3]
+  memory_index[0]
+  data[str("A")]
+}
+(;; STDERR ;;;
+0000011: error: invalid data segment flags: 0x3
+0000011: error: invalid data segment flags: 0x3
+;;; STDERR ;;)
