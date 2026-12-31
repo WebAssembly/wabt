@@ -1,0 +1,15 @@
+;;; TOOL: run-spec-wasm2c
+;; The header declares the result struct even though only the internal
+;; function returns a vector.
+(module
+  (func $pair (result i32 v128)
+    i32.const 42
+    v128.const i32x4 1 2 3 4)
+  (func (export "first") (result i32)
+    call $pair
+    drop))
+
+(assert_return (invoke "first") (i32.const 42))
+(;; STDOUT ;;;
+1/1 tests passed.
+;;; STDOUT ;;)

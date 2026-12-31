@@ -2112,11 +2112,13 @@ void CWriter::WriteCallIndirectFuncDeclaration(const FuncDeclaration& decl,
   Write(")");
 }
 
-static bool func_uses_simd(const FuncSignature& sig) {
-  return std::any_of(sig.param_types.begin(), sig.param_types.end(),
-                     [](auto x) { return x == Type::V128; }) ||
-         std::any_of(sig.result_types.begin(), sig.result_types.end(),
+static bool types_use_simd(const TypeVector& types) {
+  return std::any_of(types.begin(), types.end(),
                      [](auto x) { return x == Type::V128; });
+}
+
+static bool func_uses_simd(const FuncSignature& sig) {
+  return types_use_simd(sig.param_types) || types_use_simd(sig.result_types);
 }
 
 void CWriter::ComputeSimdScope() {
@@ -2124,6 +2126,14 @@ void CWriter::ComputeSimdScope() {
       module_->features_used.simd &&
       (std::any_of(module_->globals.begin(), module_->globals.end(),
                    [](const auto& x) { return x->type == Type::V128; }) ||
+       // WriteMultivalueResultTypes emits structs for all multi-value types,
+       // including those that never appear in an import or export.
+       std::any_of(module_->types.begin(), module_->types.end(),
+                   [](const auto& type) {
+                     const auto& results =
+                         cast<FuncType>(type)->sig.result_types;
+                     return results.size() > 1 && types_use_simd(results);
+                   }) ||
        std::any_of(module_->imports.begin(), module_->imports.end(),
                    [](const auto& x) {
                      return x->kind() == ExternalKind::Func &&
