@@ -127,6 +127,7 @@ class BinaryReader {
   Result ReadU32OrU64Leb128(uint64_t* out_value, bool is_64, const char* desc);
   Result ReadS32Leb128(uint32_t* out_value, const char* desc);
   Result ReadS64Leb128(uint64_t* out_value, const char* desc);
+  Result ReadHeapType(int64_t* out_value, const char* desc);
   Result ReadType(Type* out_value, const char* desc);
   Result ReadRefType(Type* out_value, const char* desc);
   Result ReadExternalKind(ExternalKind* out_value,
@@ -377,16 +378,51 @@ Result BinaryReader::ReadS64Leb128(uint64_t* out_value, const char* desc) {
   return ReadLeb128<uint64_t, 'i', wabt::ReadS64Leb128>(out_value, desc);
 }
 
+// A heap type is either an abstract heap type, encoded as a single
+// byte, or a type index, encoded as a non-negative s33.  Reading it
+// as an s64 accepted malformed encodings such as a ten-byte LEB128
+// for "func" and the two-byte encoding f0 7f for -16, which is not a
+// type index and is not the single-byte abstract type 0x70 either.
+Result BinaryReader::ReadHeapType(int64_t* out_value, const char* desc) {
+  int64_t value = 0;
+  int shift = 0;
+  size_t bytes_read = 0;
+  uint8_t byte = 0;
+  do {
+    ERROR_UNLESS(bytes_read < 5, "invalid heap type: %s", desc);
+    CHECK_RESULT(ReadU8(&byte, desc));
+    ++bytes_read;
+    value |= static_cast<int64_t>(byte & 0x7f) << shift;
+    shift += 7;
+  } while (byte & 0x80);
+
+  if (shift < 64 && (byte & 0x40)) {
+    value |= -1LL << shift;
+  }
+
+  // An s33 holds values in [-2^32, 2^32).  In particular the unused
+  // high bits of a five-byte encoding must be a sign extension.
+  ERROR_UNLESS(value >= -(1LL << 32) && value < (1LL << 32),
+               "invalid heap type: %s", desc);
+  // A negative value is an abstract heap type and must use its
+  // single-byte encoding.
+  ERROR_UNLESS(value >= 0 || bytes_read == 1, "invalid heap type: %s", desc);
+  ERROR_UNLESS(value < static_cast<int64_t>(kInvalidIndex),
+               "invalid heap type: %s", desc);
+
+  *out_value = value;
+  return Result::Ok;
+}
+
 Result BinaryReader::ReadType(Type* out_value, const char* desc) {
   uint32_t type = 0;
   CHECK_RESULT(ReadS32Leb128(&type, desc));
   if (options_.features.reference_types_enabled() &&
       Type::EnumIsReferenceWithIndex(static_cast<Type::Enum>(type))) {
-    uint64_t heap_type = 0;
-    CHECK_RESULT(ReadS64Leb128(&heap_type, desc));
+    int64_t heap_type = 0;
+    CHECK_RESULT(ReadHeapType(&heap_type, desc));
 
-    if (static_cast<int64_t>(heap_type) < 0 ||
-        static_cast<int64_t>(heap_type) >= kInvalidIndex) {
+    if (heap_type < 0) {
       Type::Enum heap_type_code = static_cast<Type::Enum>(heap_type);
       ERROR_UNLESS(
           heap_type_code == Type::FuncRef || heap_type_code == Type::ExternRef,
@@ -1991,12 +2027,11 @@ Result BinaryReader::ReadInstructions(Offset end_offset, const char* context) {
       }
 
       case Opcode::RefNull: {
-        uint64_t heap_type;
+        int64_t heap_type;
         Type type;
-        CHECK_RESULT(ReadS64Leb128(&heap_type, "ref.null type"));
+        CHECK_RESULT(ReadHeapType(&heap_type, "ref.null type"));
 
-        if (static_cast<int64_t>(heap_type) < 0 ||
-            static_cast<int64_t>(heap_type) >= kInvalidIndex) {
+        if (heap_type < 0) {
           Type::Enum type_code = static_cast<Type::Enum>(heap_type);
           ERROR_UNLESS(IsConcreteReferenceType(type_code),
                        "expected valid ref.null type (got " PRItypecode ")",
