@@ -621,6 +621,23 @@ static Type convertRefNullToRef(Type type) {
     return Type(type, Type::ReferenceNonNull);
   }
 
+  if (type == Type::ExnRef) {
+    // There is no distinct non-nullable exnref type in the type
+    // representation; exnref is already the result type used for a
+    // caught exception reference.
+    return type;
+  }
+
+  if (type == Type::Any) {
+    // In unreachable code the operand type is unknown, but the
+    // result of ref.as_non_null / br_on_null is still known to be a
+    // non-nullable reference.  Pushing Type::Any would let it be
+    // used as e.g. an i32 operand.  There is no generic heap type
+    // in the type representation, so use a concrete non-nullable
+    // reference type.
+    return Type(Type::FuncRef, Type::ReferenceNonNull);
+  }
+
   assert(type.IsReferenceWithIndex());
   return Type(Type::Ref, type.GetReferenceIndex());
 }
@@ -652,10 +669,7 @@ Result TypeChecker::OnBrOnNull(Index depth) {
   Result result = PopAndCheckSignature(label->br_types(), "br_on_null");
   PushTypes(label->br_types());
 
-  if (actual != Type::Any) {
-    actual = convertRefNullToRef(actual);
-  }
-  PushType(actual);
+  PushType(convertRefNullToRef(actual));
   return result;
 }
 
@@ -980,10 +994,7 @@ Result TypeChecker::OnTableFill(Type elem_type, const Limits& limits) {
 Result TypeChecker::OnRefAsNonNullExpr() {
   Type actual;
   CHECK_RESULT(PopAndCheckReference(&actual, "ref.as_non_null"));
-  if (actual != Type::Any) {
-    actual = convertRefNullToRef(actual);
-  }
-  PushType(actual);
+  PushType(convertRefNullToRef(actual));
   return Result::Ok;
 }
 
