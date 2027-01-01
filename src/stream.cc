@@ -85,7 +85,7 @@ void Stream::Truncate(size_t size) {
 }
 
 void Stream::Writef(const char* format, ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   WriteData(buffer, length);
 }
 

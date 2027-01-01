@@ -1165,7 +1165,7 @@ void CWriter::WriteData(const char* src, size_t size) {
 }
 
 void WABT_PRINTF_FORMAT(2, 3) CWriter::Writef(const char* format, ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   WriteData(buffer, length);
 }
 
@@ -1783,28 +1783,25 @@ void CWriter::Write(const FuncTypeExpr& expr) {
 // static
 void CWriter::SerializeFuncType(const FuncType& func_type,
                                 std::string& serialized_type) {
-  unsigned int len = func_type.GetNumParams() + func_type.GetNumResults() + 1;
-
-  char* const mangled_signature = static_cast<char*>(alloca(len));
-  char* next_byte = mangled_signature;
+  std::string mangled_signature;
+  mangled_signature.reserve(func_type.GetNumParams() +
+                            func_type.GetNumResults() + 1);
 
   // step 1: serialize each param type
   for (Index i = 0; i < func_type.GetNumParams(); ++i) {
-    *next_byte++ = MangleType(func_type.GetParamType(i));
+    mangled_signature += MangleType(func_type.GetParamType(i));
   }
 
   // step 2: separate params and results with a space
-  *next_byte++ = ' ';
+  mangled_signature += ' ';
 
   // step 3: serialize each result type
   for (Index i = 0; i < func_type.GetNumResults(); ++i) {
-    *next_byte++ = MangleType(func_type.GetResultType(i));
+    mangled_signature += MangleType(func_type.GetResultType(i));
   }
 
-  assert(next_byte - mangled_signature == static_cast<ptrdiff_t>(len));
-
   // step 4: SHA-256 the whole string
-  sha256({mangled_signature, len}, serialized_type);
+  sha256(mangled_signature, serialized_type);
 }
 
 void CWriter::WriteTagDecls() {

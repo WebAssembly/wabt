@@ -247,7 +247,7 @@ void WatWriter::WriteDataWithNextChar(const void* src, size_t size) {
 }
 
 void WABT_PRINTF_FORMAT(2, 3) WatWriter::Writef(const char* format, ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   /* default to following space */
   WriteDataWithNextChar(buffer, length);
   next_char_ = NextChar::Space;

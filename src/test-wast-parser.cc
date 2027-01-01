@@ -88,6 +88,19 @@ TEST(WastParser, LongTokenSpace) {
                errors[1].message.c_str());
 }
 
+TEST(WastParser, LongNameInError) {
+  // The error message quotes the whole name, which is larger than the stack.
+  const std::string name = "$" + std::string(16 * 1024 * 1024, 'a');
+  std::string text = "(module (func " + name + ") (func " + name + "))";
+
+  Errors errors = ParseInvalidModule(text);
+  ASSERT_EQ(1u, errors.size());
+
+  ASSERT_EQ(ErrorLevel::Error, errors[0].error_level);
+  // Don't use EXPECT_EQ, it would print the whole name on failure.
+  EXPECT_TRUE(errors[0].message == "redefinition of function \"" + name + "\"");
+}
+
 TEST(WastParser, Memory64Alignment) {
   // from align.wast, the large align param should be OK with memory64 enabled
   // TODO: this test can be deleted once the spec test suite is updated

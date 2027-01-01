@@ -40,7 +40,7 @@ SharedValidator::SharedValidator(Errors* errors,
 void WABT_PRINTF_FORMAT(3, 4) SharedValidator::PrintError(const Location& loc,
                                                           const char* format,
                                                           ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   errors_->emplace_back(ErrorLevel::Error, loc, filename_, buffer);
 }
 

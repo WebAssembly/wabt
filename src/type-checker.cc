@@ -60,7 +60,7 @@ TypeChecker::Label::Label(LabelType label_type,
 
 void TypeChecker::PrintError(const char* fmt, ...) {
   if (error_callback_) {
-    WABT_SNPRINTF_ALLOCA(buffer, length, fmt);
+    WABT_SNPRINTF_BUFFER(buffer, length, fmt);
     error_callback_(buffer);
   }
 }

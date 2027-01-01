@@ -418,7 +418,7 @@ Location BinaryReaderIR::GetLocation() const {
 
 void WABT_PRINTF_FORMAT(2, 3) BinaryReaderIR::PrintError(const char* format,
                                                          ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   errors_->emplace_back(ErrorLevel::Error, Location(kInvalidOffset),
                         std::string_view(), buffer);
 }

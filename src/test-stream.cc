@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "wabt/stream.h"
@@ -43,6 +44,20 @@ struct FileCloser {
   void operator()(FILE* file) const { fclose(file); }
 };
 }  // namespace
+
+TEST(MemoryStream, WritefLongOutput) {
+  // Around the size of the fixed buffer, and larger than the stack.
+  for (size_t size : {126, 127, 128, 16 * 1024 * 1024}) {
+    const std::string text(size, 'a');
+    MemoryStream stream;
+    stream.Writef("%s", text.c_str());
+    ASSERT_EQ(Result::Ok, stream.result());
+
+    const std::vector<uint8_t>& data = stream.output_buffer().data;
+    ASSERT_EQ(size, data.size());
+    EXPECT_TRUE(std::equal(text.begin(), text.end(), data.begin()));
+  }
+}
 
 #if SIZE_MAX > UINT32_MAX
 TEST(FileStream, SeekAndPatchAbove4GB) {
