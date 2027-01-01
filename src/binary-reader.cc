@@ -393,8 +393,8 @@ Result BinaryReader::ReadHeapType(int64_t* out_value, const char* desc) {
 
   // A negative value is an abstract heap type and must use its
   // single-byte encoding.
-  ERROR_UNLESS(value >= 0 || bytes_read == 1, "invalid heap type: %s", desc);
-  ERROR_UNLESS(value < static_cast<int64_t>(kInvalidIndex),
+  ERROR_UNLESS((value >= 0 && value < static_cast<int64_t>(kInvalidIndex)) ||
+                   bytes_read == 1,
                "invalid heap type: %s", desc);
 
   *out_value = value;
