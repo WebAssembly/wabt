@@ -83,7 +83,15 @@ static void ParseOptions(int argc, char** argv) {
       });
   parser.AddOption(
       '\0', "num-outputs", "NUM", "Number of output files to write",
-      [](const char* argument) { s_num_outputs = atoi(argument); });
+      [](const char* argument) {
+        char* end = nullptr;
+        long value = strtol(argument, &end, 10);
+        if (end == argument || *end != '\0' || value < 1 || value > 1000000) {
+          fprintf(stderr, "Number of output files must be positive.\n");
+          exit(1);
+        }
+        s_num_outputs = static_cast<unsigned int>(value);
+      });
   parser.AddOption(
       'n', "module-name", "MODNAME",
       "Unique name for the module being generated. This name is prefixed to\n"
