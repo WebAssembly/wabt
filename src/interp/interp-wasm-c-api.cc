@@ -456,16 +456,25 @@ static wasm_val_t FromWabtValue(Store& store, const TypedValue& tv) {
       out_value.kind = WASM_F64;
       out_value.of.f64 = tv.value.Get<f64>();
       break;
+    // The C API spells a null reference as a null wasm_ref_t*.
     case Type::FuncRef: {
       Ref ref = tv.value.Get<Ref>();
       out_value.kind = WASM_FUNCREF;
-      out_value.of.ref = new wasm_func_t(store.UnsafeGet<Func>(ref));
+      if (ref == Ref::Null) {
+        out_value.of.ref = nullptr;
+      } else {
+        out_value.of.ref = new wasm_func_t(store.UnsafeGet<Func>(ref));
+      }
       break;
     }
     case Type::ExternRef: {
       Ref ref = tv.value.Get<Ref>();
       out_value.kind = WASM_ANYREF;
-      out_value.of.ref = new wasm_foreign_t(store.UnsafeGet<Foreign>(ref));
+      if (ref == Ref::Null) {
+        out_value.of.ref = nullptr;
+      } else {
+        out_value.of.ref = new wasm_foreign_t(store.UnsafeGet<Foreign>(ref));
+      }
       break;
     }
     default:
@@ -960,7 +969,8 @@ void wasm_global_get(const wasm_global_t* global, own wasm_val_t* out) {
 void wasm_global_set(wasm_global_t* global, const wasm_val_t* val) {
   TRACE0();
   if (wasm_valkind_is_ref(val->kind)) {
-    global->As<Global>()->Set(*global->I.store(), val->of.ref->I->self());
+    Ref ref = val->of.ref ? val->of.ref->I->self() : Ref::Null;
+    global->As<Global>()->Set(*global->I.store(), ref);
   } else {
     global->As<Global>()->UnsafeSet(ToWabtValue(*val).value);
   }
