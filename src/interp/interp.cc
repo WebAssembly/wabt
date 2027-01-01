@@ -2974,6 +2974,105 @@ std::string Thread::TraceSource::Pick(Index index, Instr instr) {
       case Opcode::TableFill: type = GetTableElementType(instr.imm_u32); break;
       default: return "?";
     }
+  } else if (type == ValueType::I32) {
+    // An address or index operand has the index type of the memory or table it
+    // refers to, which is i64 for a 64-bit one. opcode.def records all of them
+    // as i32, so resolve them here, following what each instruction's handler
+    // pops.
+    const Index param = num_operands - index + 1;
+    switch (instr.op) {
+      case Opcode::MemoryGrow:
+        type = GetMemoryIndexType(instr.imm_u32);
+        break;
+
+      // (dst, value, size): the fill value is always i32.
+      case Opcode::MemoryFill:
+        if (param != 2) {
+          type = GetMemoryIndexType(instr.imm_u32);
+        }
+        break;
+
+      // (dst, src, size): src and size index the data segment.
+      case Opcode::MemoryInit:
+        if (param == 1) {
+          type = GetMemoryIndexType(instr.imm_u32x2.fst);
+        }
+        break;
+
+      // (dst, src, size): size is the minimum of the two memory index types,
+      // as in DoMemoryCopy.
+      case Opcode::MemoryCopy:
+        if (param == 1) {
+          type = GetMemoryIndexType(instr.imm_u32x2.fst);
+        } else if (param == 2) {
+          type = GetMemoryIndexType(instr.imm_u32x2.snd);
+        } else if (GetMemoryIndexType(instr.imm_u32x2.fst) == ValueType::I64 &&
+                   GetMemoryIndexType(instr.imm_u32x2.snd) == ValueType::I64) {
+          type = ValueType::I64;
+        }
+        break;
+
+      case Opcode::TableGet:
+      case Opcode::TableSet:
+        if (param == 1) {
+          type = GetTableIndexType(instr.imm_u32);
+        }
+        break;
+
+      // (value, delta): the stored value is handled above.
+      case Opcode::TableGrow:
+        if (param == 2) {
+          type = GetTableIndexType(instr.imm_u32);
+        }
+        break;
+
+      // (dst, value, size): the stored value is handled above.
+      case Opcode::TableFill:
+        if (param != 2) {
+          type = GetTableIndexType(instr.imm_u32);
+        }
+        break;
+
+      // (dst, src, size): src and size index the elem segment.
+      case Opcode::TableInit:
+        if (param == 1) {
+          type = GetTableIndexType(instr.imm_u32x2.fst);
+        }
+        break;
+
+      // (dst, src, size): size is the minimum of the two table index types, as
+      // in DoTableCopy.
+      case Opcode::TableCopy:
+        if (param == 1) {
+          type = GetTableIndexType(instr.imm_u32x2.fst);
+        } else if (param == 2) {
+          type = GetTableIndexType(instr.imm_u32x2.snd);
+        } else if (GetTableIndexType(instr.imm_u32x2.fst) == ValueType::I64 &&
+                   GetTableIndexType(instr.imm_u32x2.snd) == ValueType::I64) {
+          type = ValueType::I64;
+        }
+        break;
+
+      default:
+        // Every memory access takes its address as the first operand.
+        if (param == 1) {
+          switch (instr.kind) {
+            case InstrKind::Imm_Index_Offset_Op_1:
+            case InstrKind::Imm_Index_Offset_Op_2:
+            case InstrKind::Imm_Index_Offset_Op_3:
+              type = GetMemoryIndexType(instr.imm_index_offset.memidx);
+              break;
+
+            case InstrKind::Imm_Index_Offset_Lane_Op_2:
+              type = GetMemoryIndexType(instr.imm_index_offset_lane.memidx);
+              break;
+
+            default:
+              break;
+          }
+        }
+        break;
+    }
   }
 
   switch (type) {
@@ -3043,6 +3142,16 @@ ValueType Thread::TraceSource::GetGlobalType(Index index) {
 ValueType Thread::TraceSource::GetTableElementType(Index index) {
   Table::Ptr table{thread_->store_, thread_->inst_->tables()[index]};
   return table->type().element;
+}
+
+ValueType Thread::TraceSource::GetMemoryIndexType(Index index) {
+  Memory::Ptr memory{thread_->store_, thread_->inst_->memories()[index]};
+  return memory->type().limits.is_64 ? ValueType::I64 : ValueType::I32;
+}
+
+ValueType Thread::TraceSource::GetTableIndexType(Index index) {
+  Table::Ptr table{thread_->store_, thread_->inst_->tables()[index]};
+  return table->type().limits.is_64 ? ValueType::I64 : ValueType::I32;
 }
 
 }  // namespace interp
