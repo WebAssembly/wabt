@@ -39,6 +39,69 @@ static inline v128 WASM_ADJUST_ENDIAN_v128(v128 value) {
 // MEM_ADDR_MEMOP maybe segment pointers if WASM_RT_USE_SEGUE_FOR_THIS_MODULE is
 // defined and regular pointers otherwse. memcpy into the local works correctly
 // in both cases.
+#ifdef WASM_RT_C11_AVAILABLE
+#define DEFINE_SIMD_LOAD_FUNC_SHARED(name, func, t)                           \
+  static inline v128 name##_shared_unchecked(                                 \
+      uint8_t* const wasm_rt_local_memory_base, wasm_rt_shared_memory_t* mem, \
+      u64 addr) {                                                             \
+    (void)wasm_rt_local_memory_base;                                          \
+    t simd_mem_value;                                                         \
+    wasm_rt_memcpy(&simd_mem_value, (const void*)(uintptr_t)&mem->data[addr], \
+                   sizeof(t));                                                \
+    simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);                  \
+    v128 result = func(&simd_mem_value);                                      \
+    SIMD_FORCE_READ(result);                                                  \
+    return result;                                                            \
+  }                                                                           \
+  DEF_MEM_CHECKS0(name##_shared, _shared_, t, return, v128);
+
+#define DEFINE_SIMD_LOAD_LANE_SHARED(name, func, t, lane)                     \
+  static inline v128 name##_shared_unchecked(                                 \
+      uint8_t* const wasm_rt_local_memory_base, wasm_rt_shared_memory_t* mem, \
+      u64 addr, v128 vec) {                                                   \
+    (void)wasm_rt_local_memory_base;                                          \
+    t simd_mem_value;                                                         \
+    wasm_rt_memcpy(&simd_mem_value, (const void*)(uintptr_t)&mem->data[addr], \
+                   sizeof(t));                                                \
+    simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);                  \
+    v128 result = func(&simd_mem_value, vec, lane);                           \
+    SIMD_FORCE_READ(result);                                                  \
+    return result;                                                            \
+  }                                                                           \
+  DEF_MEM_CHECKS1(name##_shared, _shared_, t, return, v128, v128);
+
+#define DEFINE_SIMD_STORE_SHARED(name, t)                                     \
+  static inline void name##_shared_unchecked(                                 \
+      uint8_t* const wasm_rt_local_memory_base, wasm_rt_shared_memory_t* mem, \
+      u64 addr, v128 value) {                                                 \
+    (void)wasm_rt_local_memory_base;                                          \
+    t simd_mem_value;                                                         \
+    simde_wasm_v128_store(&simd_mem_value, value);                            \
+    simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);                  \
+    wasm_rt_memcpy((void*)(uintptr_t)&mem->data[addr], &simd_mem_value,       \
+                   sizeof(t));                                                \
+  }                                                                           \
+  DEF_MEM_CHECKS1(name##_shared, _shared_, t, , void, v128);
+
+#define DEFINE_SIMD_STORE_LANE_SHARED(name, func, t, lane)                    \
+  static inline void name##_shared_unchecked(                                 \
+      uint8_t* const wasm_rt_local_memory_base, wasm_rt_shared_memory_t* mem, \
+      u64 addr, v128 value) {                                                 \
+    (void)wasm_rt_local_memory_base;                                          \
+    t simd_mem_value;                                                         \
+    func(&simd_mem_value, value, lane);                                       \
+    simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);                  \
+    wasm_rt_memcpy((void*)(uintptr_t)&mem->data[addr], &simd_mem_value,       \
+                   sizeof(t));                                                \
+  }                                                                           \
+  DEF_MEM_CHECKS1(name##_shared, _shared_, t, , void, v128);
+#else
+#define DEFINE_SIMD_LOAD_FUNC_SHARED(name, func, t)
+#define DEFINE_SIMD_LOAD_LANE_SHARED(name, func, t, lane)
+#define DEFINE_SIMD_STORE_SHARED(name, t)
+#define DEFINE_SIMD_STORE_LANE_SHARED(name, func, t, lane)
+#endif
+
 #define DEFINE_SIMD_LOAD_FUNC(name, func, t)                               \
   static inline v128 name##_unchecked(                                     \
       uint8_t* const wasm_rt_local_memory_base, wasm_rt_memory_t* mem,     \
@@ -50,7 +113,8 @@ static inline v128 WASM_ADJUST_ENDIAN_v128(v128 value) {
     SIMD_FORCE_READ(result);                                               \
     return result;                                                         \
   }                                                                        \
-  DEF_MEM_CHECKS0(name, _, t, return, v128);
+  DEF_MEM_CHECKS0(name, _, t, return, v128);                               \
+  DEFINE_SIMD_LOAD_FUNC_SHARED(name, func, t)
 
 #define DEFINE_SIMD_LOAD_LANE(name, func, t, lane)                         \
   static inline v128 name##_unchecked(                                     \
@@ -63,7 +127,8 @@ static inline v128 WASM_ADJUST_ENDIAN_v128(v128 value) {
     SIMD_FORCE_READ(result);                                               \
     return result;                                                         \
   }                                                                        \
-  DEF_MEM_CHECKS1(name, _, t, return, v128, v128);
+  DEF_MEM_CHECKS1(name, _, t, return, v128, v128);                         \
+  DEFINE_SIMD_LOAD_LANE_SHARED(name, func, t, lane)
 
 #define DEFINE_SIMD_STORE(name, t)                                         \
   static inline void name##_unchecked(                                     \
@@ -74,7 +139,8 @@ static inline v128 WASM_ADJUST_ENDIAN_v128(v128 value) {
     simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);               \
     wasm_rt_memcpy(MEM_ADDR_MEMOP(mem, addr), &simd_mem_value, sizeof(t)); \
   }                                                                        \
-  DEF_MEM_CHECKS1(name, _, t, , void, v128);
+  DEF_MEM_CHECKS1(name, _, t, , void, v128);                               \
+  DEFINE_SIMD_STORE_SHARED(name, t)
 
 #define DEFINE_SIMD_STORE_LANE(name, func, t, lane)                        \
   static inline void name##_unchecked(                                     \
@@ -85,7 +151,8 @@ static inline v128 WASM_ADJUST_ENDIAN_v128(v128 value) {
     simd_mem_value = WASM_ADJUST_ENDIAN_##t(simd_mem_value);               \
     wasm_rt_memcpy(MEM_ADDR_MEMOP(mem, addr), &simd_mem_value, sizeof(t)); \
   }                                                                        \
-  DEF_MEM_CHECKS1(name, _, t, , void, v128);
+  DEF_MEM_CHECKS1(name, _, t, , void, v128);                               \
+  DEFINE_SIMD_STORE_LANE_SHARED(name, func, t, lane)
 
 // clang-format off
 #if WABT_BIG_ENDIAN

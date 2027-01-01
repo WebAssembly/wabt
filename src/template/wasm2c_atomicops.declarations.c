@@ -301,3 +301,62 @@ DEFINE_ATOMIC_CMP_XCHG(i64_atomic_rmw32_cmpxchg_u, u64, u32);
 DEFINE_ATOMIC_CMP_XCHG(i64_atomic_rmw_cmpxchg, u64, u64);
 
 #define atomic_fence() atomic_thread_fence(memory_order_seq_cst)
+
+#define LOAD_DATA_SHARED(m, o, i, s)               \
+  do {                                             \
+    RANGE_CHECK((&m), o, s);                       \
+    load_data((u8*)(uintptr_t)&(m).data[o], i, s); \
+  } while (0)
+
+static inline void memory_fill_shared(wasm_rt_shared_memory_t* mem,
+                                      u64 d,
+                                      u32 val,
+                                      u64 n) {
+  RANGE_CHECK(mem, d, n);
+  memset((void*)(uintptr_t)&mem->data[d], val, n);
+}
+
+static inline void memory_copy_shared(wasm_rt_shared_memory_t* dest,
+                                      const wasm_rt_shared_memory_t* src,
+                                      u64 dest_addr,
+                                      u64 src_addr,
+                                      u64 n) {
+  RANGE_CHECK(dest, dest_addr, n);
+  RANGE_CHECK(src, src_addr, n);
+  memmove((void*)(uintptr_t)&dest->data[dest_addr],
+          (const void*)(uintptr_t)&src->data[src_addr], n);
+}
+
+static inline void memory_copy_shared_src_unshared(
+    wasm_rt_shared_memory_t* dest,
+    const wasm_rt_memory_t* src,
+    u64 dest_addr,
+    u64 src_addr,
+    u64 n) {
+  RANGE_CHECK(dest, dest_addr, n);
+  RANGE_CHECK(src, src_addr, n);
+  memmove((void*)(uintptr_t)&dest->data[dest_addr], &src->data[src_addr], n);
+}
+
+static inline void memory_copy_unshared_src_shared(
+    wasm_rt_memory_t* dest,
+    const wasm_rt_shared_memory_t* src,
+    u64 dest_addr,
+    u64 src_addr,
+    u64 n) {
+  RANGE_CHECK(dest, dest_addr, n);
+  RANGE_CHECK(src, src_addr, n);
+  memmove(&dest->data[dest_addr], (const void*)(uintptr_t)&src->data[src_addr],
+          n);
+}
+
+static inline void memory_init_shared(wasm_rt_shared_memory_t* dest,
+                                      const u8* src,
+                                      u32 src_size,
+                                      u64 dest_addr,
+                                      u32 src_addr,
+                                      u32 n) {
+  if (UNLIKELY(src_addr + (uint64_t)n > src_size))
+    TRAP(OOB);
+  LOAD_DATA_SHARED((*dest), dest_addr, src + src_addr, n);
+}

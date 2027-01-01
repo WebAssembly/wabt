@@ -1,0 +1,44 @@
+;;; TOOL: run-spec-wasm2c
+;;; ARGS*: --enable-threads
+;; Exercise active data segments, bulk-memory operations, and SIMD
+;; load/store/lane operations on shared memories.
+(module
+  (memory $shared 1 2 shared)
+  (memory $unshared 1 2)
+  (data (memory $shared) (i32.const 0) "\01\02\03\04")
+  (data $passive "\0a\0b\0c\0d")
+
+  (func (export "active_data") (result i32)
+    (i32.load $shared (i32.const 0)))
+
+  (func (export "fill_and_copy") (result i32)
+    (memory.fill $shared (i32.const 16) (i32.const 0x5a) (i32.const 8))
+    (memory.copy $shared $shared (i32.const 32) (i32.const 16) (i32.const 8))
+    (memory.copy $unshared $shared (i32.const 0) (i32.const 32) (i32.const 4))
+    (memory.fill $unshared (i32.const 4) (i32.const 0xa5) (i32.const 4))
+    (memory.copy $shared $unshared (i32.const 48) (i32.const 0) (i32.const 8))
+    (i32.add
+      (i32.load8_u $shared (i32.const 48))
+      (i32.load8_u $shared (i32.const 52))))
+
+  (func (export "init_passive") (result i32)
+    (memory.init $shared $passive (i32.const 64) (i32.const 0) (i32.const 4))
+    (i32.load $shared (i32.const 64)))
+
+  (func (export "simd_roundtrip") (result i32)
+    (local $v v128)
+    (v128.store $shared (i32.const 128) (v128.const i32x4 11 22 33 44))
+    (local.set $v (v128.load $shared (i32.const 128)))
+    (v128.store32_lane $shared 2 (i32.const 144) (local.get $v))
+    (local.set $v (v128.load32_lane $shared 0 (i32.const 144) (local.get $v)))
+    (i32.add
+      (i32x4.extract_lane 0 (local.get $v))
+      (i32x4.extract_lane 3 (local.get $v))))
+)
+(assert_return (invoke "active_data") (i32.const 0x04030201))
+(assert_return (invoke "fill_and_copy") (i32.const 0xff))
+(assert_return (invoke "init_passive") (i32.const 0x0d0c0b0a))
+(assert_return (invoke "simd_roundtrip") (i32.const 77))
+(;; STDOUT ;;;
+4/4 tests passed.
+;;; STDOUT ;;)
