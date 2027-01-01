@@ -36,6 +36,7 @@
 #define MEMORY_TYPE wasm_rt_memory_t
 #define MEMORY_API_NAME(name) name
 #define MEMORY_CELL_TYPE uint8_t*
+#define MEMORY_IS_SHARED 0
 #define MEMORY_LOCK_VAR_INIT(name)
 #define MEMORY_LOCK_AQUIRE(name)
 #define MEMORY_LOCK_RELEASE(name)
@@ -46,6 +47,7 @@
 #define MEMORY_TYPE wasm_rt_shared_memory_t
 #define MEMORY_API_NAME(name) name##_shared
 #define MEMORY_CELL_TYPE _Atomic volatile uint8_t*
+#define MEMORY_IS_SHARED 1
 
 #if WASM_RT_USE_CRITICALSECTION
 #define MEMORY_LOCK_VAR_INIT(name) WIN_MEMORY_LOCK_VAR_INIT(name)
@@ -58,6 +60,10 @@
 #endif
 
 #endif
+
+// Other threads can access a shared memory while it grows, so it must never
+// move. Its maximum size is reserved when it is allocated.
+#define MEMORY_USES_MMAP(memory) (MEMORY_IS_SHARED || !(memory)->is64)
 
 bool MEMORY_API_NAME(wasm_rt_memory_is_default32)(const MEMORY_TYPE* memory) {
   return memory->page_size == WASM_DEFAULT_PAGE_SIZE && !memory->is64;
@@ -81,13 +87,20 @@ void MEMORY_API_NAME(wasm_rt_allocate_memory)(MEMORY_TYPE* memory,
   MEMORY_LOCK_VAR_INIT(memory->mem_lock);
 
 #if WASM_RT_USE_MMAP
-  if (!memory->is64) {
-    const uint64_t mmap_size =
-        get_mmap_size_for_memory32(memory->max_pages, memory->page_size);
-    if (mmap_size == 0 || !u64_fits_size_t(mmap_size)) {
-      abort();
+  if (MEMORY_USES_MMAP(memory)) {
+    uint64_t mmap_size =
+        get_mmap_size(memory->max_pages, memory->page_size, memory->is64);
+    uint8_t* addr = NULL;
+    if (mmap_size != 0 && u64_fits_size_t(mmap_size)) {
+      addr = os_mmap(mmap_size);
     }
-    uint8_t* addr = os_mmap(mmap_size);
+    if (!addr && memory->is64) {
+      // The maximum can be larger than the address space. The memory keeps its
+      // initial size then.
+      memory->max_pages = initial_pages;
+      mmap_size = get_mmap_size(initial_pages, memory->page_size, true);
+      addr = os_mmap(mmap_size);
+    }
     if (!addr) {
       os_print_last_error("os_mmap failed.");
       abort();
@@ -108,6 +121,19 @@ void MEMORY_API_NAME(wasm_rt_allocate_memory)(MEMORY_TYPE* memory,
   }
 #endif
 
+#if MEMORY_IS_SHARED
+  uint64_t max_byte_length;
+  if (!u64_mult_overflow(max_pages, page_size, &max_byte_length) &&
+      u64_fits_size_t(max_byte_length)) {
+    memory->data = (MEMORY_CELL_TYPE)calloc(max_byte_length, 1);
+    if (memory->data) {
+      return;
+    }
+  }
+  // The maximum is not available. The memory keeps its initial size.
+  memory->max_pages = initial_pages;
+#endif
+
   memory->data = (MEMORY_CELL_TYPE)calloc(byte_length, 1);
   if (byte_length != 0 && !memory->data) {
     abort();
@@ -120,7 +146,7 @@ static int MEMORY_API_NAME(expand_data_allocation)(MEMORY_TYPE* memory,
                                                    uint64_t new_size,
                                                    uint64_t delta_size) {
 #if WASM_RT_USE_MMAP
-  if (!memory->is64) {
+  if (MEMORY_USES_MMAP(memory)) {
     const uint64_t old_commit_end = round_up_to_os_page_size(old_size);
     const uint64_t commit_end = round_up_to_os_page_size(new_size);
     // Safety check that all values make sense.
@@ -137,6 +163,12 @@ static int MEMORY_API_NAME(expand_data_allocation)(MEMORY_TYPE* memory,
   }
 #endif
 
+#if MEMORY_IS_SHARED
+  // The maximum size is allocated and zeroed already.
+  (void)old_size;
+  (void)new_size;
+  (void)delta_size;
+#else
   uint8_t* new_data = realloc((void*)memory->data, new_size);
   if (new_data == NULL) {
     return -1;
@@ -144,6 +176,7 @@ static int MEMORY_API_NAME(expand_data_allocation)(MEMORY_TYPE* memory,
   memset((void*)(new_data + old_size), 0, delta_size);
 
   memory->data = (MEMORY_CELL_TYPE)new_data;
+#endif
   return 0;
 }
 
@@ -192,9 +225,9 @@ uint64_t MEMORY_API_NAME(wasm_rt_grow_memory)(MEMORY_TYPE* memory,
 
 void MEMORY_API_NAME(wasm_rt_free_memory)(MEMORY_TYPE* memory) {
 #if WASM_RT_USE_MMAP
-  if (!memory->is64) {
+  if (MEMORY_USES_MMAP(memory)) {
     const uint64_t mmap_size =
-        get_mmap_size_for_memory32(memory->max_pages, memory->page_size);
+        get_mmap_size(memory->max_pages, memory->page_size, memory->is64);
     os_munmap((void*)memory->data, mmap_size);  // ignore error
     return;
   }
@@ -205,6 +238,8 @@ void MEMORY_API_NAME(wasm_rt_free_memory)(MEMORY_TYPE* memory) {
 #undef MEMORY_LOCK_RELEASE
 #undef MEMORY_LOCK_AQUIRE
 #undef MEMORY_LOCK_VAR_INIT
+#undef MEMORY_USES_MMAP
+#undef MEMORY_IS_SHARED
 #undef MEMORY_CELL_TYPE
 #undef MEMORY_API_NAME
 #undef MEMORY_TYPE
