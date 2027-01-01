@@ -1,0 +1,10 @@
+;;; TOOL: wat2wasm
+;;; ARGS: --enable-function-references
+(module
+  (import "m" "g" (global $g funcref))
+  (type $t (func))
+  (func $f)
+  (table $tab 2 funcref)
+  (elem (table $tab) (i32.const 0) funcref (global.get $g) (ref.func $f))
+  (elem declare funcref (ref.null $t))
+)

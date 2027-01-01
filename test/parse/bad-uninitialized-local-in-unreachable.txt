@@ -1,0 +1,185 @@
+;;; TOOL: wat2wasm
+;;; ARGS: --enable-function-references
+;;; ERROR: 1
+(module
+  (type $sig (func))
+  (table 1 funcref)
+  (func $callee (type $sig)
+  )
+  (func
+    (local (ref func))
+    block
+      br 0
+      local.get 0
+      drop
+    end
+  )
+  (func
+    (local (ref func))
+    block
+      i32.const 0
+      br_table 0 0
+      local.get 0
+      drop
+    end
+  )
+  (func
+    (local (ref func))
+    return
+    local.get 0
+    drop
+  )
+  (func
+    (local (ref func))
+    return_call $callee
+    local.get 0
+    drop
+  )
+  (func
+    (local (ref func))
+    i32.const 0
+    return_call_indirect (type $sig)
+    local.get 0
+    drop
+  )
+  (func
+    (local (ref func))
+    unreachable
+    local.get 0
+    drop
+  )
+  (func
+    (local (ref func))
+    block
+      br 0
+      block
+        local.get 0
+        drop
+      end
+    end
+  )
+  (func
+    (local (ref func))
+    block
+      block
+        br 1
+        local.get 0
+        drop
+      end
+      local.get 0
+      drop
+    end
+  )
+  (func
+    (local (ref func))
+    block
+      br 0
+      block
+      end
+      local.get 0
+      drop
+    end
+  )
+  (func
+    (local (ref func))
+    block
+      br 0
+      i32.const 1
+      if
+        nop
+      else
+        local.get 0
+        drop
+      end
+    end
+  )
+  (func
+    (local (ref func))
+    block
+      block
+        block
+          block
+            block
+              br 4
+              local.get 0
+              drop
+            end
+          end
+        end
+      end
+    end
+  )
+  (func (result i32)
+    (local (ref func))
+    block
+      br 0
+      local.get 0
+      drop
+    end
+    local.get 0
+    drop
+    i32.const 42
+  )
+  (tag $e)
+  (func
+    (local (ref func))
+    throw $e
+    local.get 0
+    drop
+  )
+  (func (result (ref func))
+    (local (ref func))
+    unreachable
+    local.get 0
+  )
+)
+(;; STDERR ;;;
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:13:17: error: uninitialized local reference
+      local.get 0
+                ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:22:17: error: uninitialized local reference
+      local.get 0
+                ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:29:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:35:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:42:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:48:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:56:19: error: uninitialized local reference
+        local.get 0
+                  ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:66:19: error: uninitialized local reference
+        local.get 0
+                  ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:69:17: error: uninitialized local reference
+      local.get 0
+                ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:79:17: error: uninitialized local reference
+      local.get 0
+                ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:91:19: error: uninitialized local reference
+        local.get 0
+                  ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:104:25: error: uninitialized local reference
+              local.get 0
+                        ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:116:17: error: uninitialized local reference
+      local.get 0
+                ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:119:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:127:15: error: uninitialized local reference
+    local.get 0
+              ^
+out/test/parse/bad-uninitialized-local-in-unreachable.txt:133:15: error: uninitialized local reference
+    local.get 0
+              ^
+;;; STDERR ;;)

@@ -822,7 +822,6 @@ Result SharedValidator::OnBlock(const Location& loc, Type sig_type) {
 Result SharedValidator::OnBr(const Location& loc, Var depth) {
   Result result = CheckInstr(Opcode::Br, loc);
   result |= typechecker_.OnBr(depth.index());
-  IgnoreLocalRefs();
   return result;
 }
 
@@ -860,7 +859,6 @@ Result SharedValidator::OnBrTableTarget(const Location& loc, Var depth) {
 Result SharedValidator::EndBrTable(const Location& loc) {
   Result result = CheckInstr(Opcode::BrTable, loc);
   result |= typechecker_.EndBrTable();
-  IgnoreLocalRefs();
   return result;
 }
 
@@ -1240,7 +1238,6 @@ Result SharedValidator::OnReturnCall(const Location& loc, Var func_var) {
   FuncType func_type;
   result |= CheckFuncIndex(func_var, &func_type);
   result |= typechecker_.OnReturnCall(func_type.params, func_type.results);
-  IgnoreLocalRefs();
   return result;
 }
 
@@ -1261,7 +1258,6 @@ Result SharedValidator::OnReturnCallIndirect(const Location& loc,
   }
   result |= typechecker_.OnReturnCallIndirect(
       func_type.params, func_type.results, table_type.limits);
-  IgnoreLocalRefs();
   return result;
 }
 
@@ -1278,7 +1274,6 @@ Result SharedValidator::OnReturnCallRef(const Location& loc,
 Result SharedValidator::OnReturn(const Location& loc) {
   Result result = CheckInstr(Opcode::Return, loc);
   result |= typechecker_.OnReturn();
-  IgnoreLocalRefs();
   return result;
 }
 
@@ -1509,7 +1504,6 @@ Result SharedValidator::OnUnary(const Location& loc, Opcode opcode) {
 Result SharedValidator::OnUnreachable(const Location& loc) {
   Result result = CheckInstr(Opcode::Unreachable, loc);
   result |= typechecker_.OnUnreachable();
-  IgnoreLocalRefs();
   return result;
 }
 

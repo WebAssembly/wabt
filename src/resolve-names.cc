@@ -598,10 +598,7 @@ void NameResolver::VisitElemSegment(ElemSegment* segment) {
   // TODO: what should we do about errors?
   (void)visitor_.VisitExprList(segment->offset);
   for (ExprList& elem_expr : segment->elem_exprs) {
-    if (elem_expr.size() == 1 &&
-        elem_expr.front().type() == ExprType::RefFunc) {
-      ResolveFuncVar(&cast<RefFuncExpr>(&elem_expr.front())->var);
-    }
+    (void)visitor_.VisitExprList(elem_expr);
   }
 }
 

@@ -16,6 +16,7 @@
 
 #include "wabt/c-writer.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cinttypes>
 #include <clocale>
@@ -306,6 +307,7 @@ class CWriter {
   std::string DefineLocalScopeName(std::string_view name, bool is_label);
   std::string DefineParamName(std::string_view);
   std::string DefineLabelName(std::string_view);
+  std::string DefineTryLabelName(std::string_view);
   std::string DefineStackVarName(Index, Type, std::string_view);
 
   static void SerializeFuncType(const FuncType&, std::string&);
@@ -1059,6 +1061,31 @@ std::string CWriter::DefineParamName(std::string_view name) {
 
 std::string CWriter::DefineLabelName(std::string_view name) {
   return DefineLocalScopeName(name, true);
+}
+
+/*
+ * A try declares C variables named after its label, so those names must be
+ * free too: a param or local could otherwise shadow them.
+ */
+std::string CWriter::DefineTryLabelName(std::string_view name) {
+  static constexpr const char* kSuffixes[] = {
+      "", "_outer_target", "_unwind_target", "_catch", "_tag", "_size"};
+  const std::string base =
+      kLocalSymbolPrefix + MangleName(StripLeadingDollar(name));
+  std::string label = base;
+  for (size_t count = 0;
+       std::any_of(std::begin(kSuffixes), std::end(kSuffixes),
+                   [&](const char* suffix) {
+                     return local_syms_.contains(label + suffix);
+                   });
+       ++count) {
+    label = base + "_" + std::to_string(count);
+  }
+  ClaimName(local_syms_, local_sym_map_, kLabelSuffix, name, label);
+  for (const char* suffix : kSuffixes) {
+    local_syms_.insert(label + suffix);
+  }
+  return label;
 }
 
 std::string CWriter::DefineStackVarName(Index index,
@@ -2489,8 +2516,13 @@ void CWriter::WriteElemInitializers() {
         case ExprType::RefFunc: {
           const Func* func = module_->GetFunc(cast<RefFuncExpr>(&expr)->var);
           const FuncType* func_type = module_->GetFuncType(func->decl.type_var);
-          Write("{RefFunc, ", FuncTypeExpr(func_type),
-                ", (wasm_rt_function_ptr_t)", WrapperRef(func->name), ", {");
+          // The entry of an imported function reads the pointer to the
+          // instance of the import from the module instance (see
+          // funcref_table_init); a function defined here uses the module
+          // instance itself.
+          Write(IsImport(func->name) ? "{RefImportFunc, " : "{RefFunc, ",
+                FuncTypeExpr(func_type), ", (wasm_rt_function_ptr_t)",
+                WrapperRef(func->name), ", {");
           if (options_.features.tail_call_enabled() &&
               (IsImport(func->name) || func->features_used.tailcall)) {
             Write(TailCallRef(func->name));
@@ -3440,7 +3472,7 @@ void CWriter::Write(const Block& block) {
 size_t CWriter::BeginTry(const Block& block) {
   func_includes_.insert("exceptions");
   Write(OpenBrace()); /* beginning of try-catch or try_table */
-  const std::string tlabel = DefineLabelName(block.label);
+  const std::string tlabel = DefineTryLabelName(block.label);
   Write("WASM_RT_UNWIND_TARGET *", tlabel,
         "_outer_target = wasm_rt_get_unwind_target();", Newline());
   Write("WASM_RT_UNWIND_TARGET ", tlabel, "_unwind_target;", Newline());
@@ -3523,7 +3555,7 @@ void CWriter::WriteTryCatch(const TryExpr& tryexpr) {
 
 void CWriter::Write(const Catch& c) {
   if (c.IsCatchAll()) {
-    Write(c.exprs);
+    Write(OpenBrace(), c.exprs, CloseBrace(), Newline());
     return;
   }
 
@@ -3628,7 +3660,8 @@ void CWriter::Write(const TryTableExpr& try_table_expr) {
   ResetTypeStack(mark);
   assert(!label_stack_.empty());
   assert(label_stack_.back().name == try_table_expr.block.label);
-  Write(LabelDecl(GetLocalName(try_table_expr.block.label, true)));
+  /* Catch targets are outside the try_table, so pop its label before writing
+   * the catch clauses.  The C label itself goes after them. */
   PopLabel();
 
   assert(!try_table_expr.catches.empty());
@@ -3655,13 +3688,16 @@ void CWriter::Write(const TryTableExpr& try_table_expr) {
   }
   Write(CloseBrace(), Newline()); /* end of catch blocks */
   Write(CloseBrace(), Newline()); /* end of try-catch */
+  Write(LabelDecl(GetLocalName(try_table_expr.block.label, true)));
 
   ResetTypeStack(mark);
   PushTypes(try_table_expr.block.decl.sig.result_types);
 }
 
 void CWriter::Write(const TableCatch& c) {
-  if (!c.IsCatchAll()) {
+  if (c.IsCatchAll()) {
+    Write(OpenBrace());
+  } else {
     Write("if (wasm_rt_exception_tag() == ",
           TagSymbol(module_->GetTag(c.tag)->name), ") ", OpenBrace());
 
@@ -3689,8 +3725,9 @@ void CWriter::Write(const TableCatch& c) {
   }
 
   Write(GotoLabel(c.target), Newline());
-  if (!c.IsCatchAll()) {
-    Write(CloseBrace());
+  Write(CloseBrace());
+  if (c.IsCatchAll()) {
+    Write(Newline());
   }
 }
 
