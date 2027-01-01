@@ -2071,7 +2071,7 @@ RunResult Thread::StepInternal(Trap::Ptr* out_trap) {
 
     case O::I32X4DotI16X8S: return DoSimdDot<u32x4, s16x8>();
     case O::I16X8DotI8X16I7X16S: return DoSimdDot<u16x8, s8x16>();
-    case O::I32X4DotI8X16I7X16AddS: return DoSimdDotAdd<u32x4, s16x8>();
+    case O::I32X4DotI8X16I7X16AddS: return DoSimdDotAdd<u32x4, s8x16>();
 
     case O::F32X4RelaxedMadd: return DoSimdRelaxedMadd<f32>();
     case O::F32X4RelaxedNmadd: return DoSimdRelaxedNmadd<f32>();
@@ -2744,11 +2744,14 @@ RunResult Thread::DoSimdDotAdd() {
   auto lhs = Pop<T>();
   S result;
   for (u8 i = 0; i < S::lanes; ++i) {
-    u8 laneidx = i * 2;
-    SL lo = SL(lhs[laneidx] * rhs[laneidx]);
-    SL hi = SL(lhs[laneidx + 1] * rhs[laneidx + 1]);
-    result[i] = Add(lo, hi);
-    result[i] = Add(result[i], acc[i]);
+    u8 laneidx = i * 4;
+    // The two i16 lanes that i16x8.relaxed_dot_i8x16_i7x16_s gives, which are
+    // then added with sign extension.
+    s16 lo = s16(lhs[laneidx] * rhs[laneidx] +
+                 lhs[laneidx + 1] * rhs[laneidx + 1]);
+    s16 hi = s16(lhs[laneidx + 2] * rhs[laneidx + 2] +
+                 lhs[laneidx + 3] * rhs[laneidx + 3]);
+    result[i] = Add(Add(SL(s32(lo)), SL(s32(hi))), acc[i]);
   }
   Push(result);
   return RunResult::Ok;
