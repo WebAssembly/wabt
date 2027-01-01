@@ -245,6 +245,7 @@ class WastParser {
   Result ParseInstrList(ExprList*);
   Result ParseTerminatingInstrList(ExprList*);
   Result ParseInstr(ExprList*);
+  Result ParseInstrInternal(ExprList*);
   Result ParseCodeMetadataAnnotation(ExprList*);
   Result ParsePlainInstr(std::unique_ptr<Expr>*);
   Result ParseF32(Const*, ConstType type);
@@ -262,6 +263,7 @@ class WastParser {
   Result ParseBlock(Block*);
   Result ParseExprList(ExprList*);
   Result ParseExpr(ExprList*);
+  Result ParseExprInternal(ExprList*);
   Result ParseTryTableCatches(TryTableVector* catches);
   Result ParseCatchInstrList(CatchVector* catches);
   Result ParseCatchExprList(CatchVector* catches);
@@ -358,6 +360,12 @@ class WastParser {
   };
 
   TokenQueue tokens_{};
+
+  // Current nesting depth of instructions / folded expressions.
+  // Bounded by kMaxExprDepth in wast-parser.cc so that deeply
+  // nested input is rejected instead of overflowing the stack.
+  int expr_depth_ = 0;
+  bool expr_depth_exceeded_ = false;
 };
 
 Result ParseWatModule(WastLexer* lexer,
