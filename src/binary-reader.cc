@@ -388,23 +388,7 @@ Result BinaryReader::ReadHeapType(int64_t* out_value, const char* desc) {
   const uint8_t* end = state_.data.data() + read_end_;
   int64_t value = 0;
   size_t bytes_read = ReadS33Leb128(p, end, &value);
-  if (bytes_read == 0) {
-    // Advance over the bytes that were present, up to the five-byte
-    // s33 limit, so the error offset matches the encoding.
-    size_t available = static_cast<size_t>(end - p);
-    size_t consumed = 0;
-    while (consumed < available && consumed < 5) {
-      ++consumed;
-      if ((p[consumed - 1] & 0x80) == 0) {
-        break;
-      }
-    }
-    state_.offset += consumed;
-    bool terminated = consumed > 0 && (p[consumed - 1] & 0x80) == 0;
-    ERROR_UNLESS(terminated || consumed == 5, "unable to read uint8_t: %s",
-                 desc);
-    ERROR("invalid heap type: %s", desc);
-  }
+  ERROR_UNLESS(bytes_read > 0, "invalid heap type: %s", desc);
   state_.offset += bytes_read;
 
   // A negative value is an abstract heap type and must use its

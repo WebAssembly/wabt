@@ -14,6 +14,6 @@ section(CODE) {
   }
 }
 (;; STDERR ;;;
-000001e: error: invalid heap type: ref.null type
-000001e: error: invalid heap type: ref.null type
+0000019: error: invalid heap type: ref.null type
+0000019: error: invalid heap type: ref.null type
 ;;; STDERR ;;)
