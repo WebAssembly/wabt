@@ -807,7 +807,7 @@ Result BinaryReaderInterp::OnElemSegmentElemType(Index index, Type elem_type) {
 Result BinaryReaderInterp::OnElemSegmentElemExprCount(Index index,
                                                       Index count) {
   ElemDesc& elem = module_.elems.back();
-  elem.elements.reserve(count);
+  elem.elements.reserve(std::min(count, kMaxPreallocatedBufferSize));
   return Result::Ok;
 }
 
