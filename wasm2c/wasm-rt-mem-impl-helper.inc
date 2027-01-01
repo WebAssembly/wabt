@@ -63,6 +63,18 @@ bool MEMORY_API_NAME(wasm_rt_memory_is_default32)(const MEMORY_TYPE* memory) {
   return memory->page_size == WASM_DEFAULT_PAGE_SIZE && !memory->is64;
 }
 
+#if WASM_RT_USE_MMAP
+static bool MEMORY_API_NAME(wasm_rt_memory_is_masked64)(
+    const MEMORY_TYPE* memory) {
+#if WASM_RT_NONCONFORMING_MEM64_MASK
+  return memory->is64 && memory->page_size == WASM_DEFAULT_PAGE_SIZE;
+#else
+  (void)memory;
+  return false;
+#endif
+}
+#endif
+
 void MEMORY_API_NAME(wasm_rt_allocate_memory)(MEMORY_TYPE* memory,
                                               uint64_t initial_pages,
                                               uint64_t max_pages,
@@ -81,9 +93,22 @@ void MEMORY_API_NAME(wasm_rt_allocate_memory)(MEMORY_TYPE* memory,
   MEMORY_LOCK_VAR_INIT(memory->mem_lock);
 
 #if WASM_RT_USE_MMAP
-  if (!memory->is64) {
-    const uint64_t mmap_size =
-        get_mmap_size_for_memory32(memory->max_pages, memory->page_size);
+  const bool is_masked64 = MEMORY_API_NAME(wasm_rt_memory_is_masked64)(memory);
+  if (!memory->is64 || is_masked64) {
+    uint64_t mmap_size;
+    if (!memory->is64) {
+      mmap_size =
+          get_mmap_size_for_memory32(memory->max_pages, memory->page_size);
+    } else {
+#if WASM_RT_NONCONFORMING_MEM64_MASK
+      if (byte_length > WASM_RT_MEM64_VIRTUAL_SIZE) {
+        abort();
+      }
+      mmap_size = get_mmap_size_for_memory64();
+#else
+      mmap_size = 0;
+#endif
+    }
     if (mmap_size == 0 || !u64_fits_size_t(mmap_size)) {
       abort();
     }
@@ -93,11 +118,16 @@ void MEMORY_API_NAME(wasm_rt_allocate_memory)(MEMORY_TYPE* memory,
       abort();
     }
     const uint64_t committed_size = round_up_to_os_page_size(byte_length);
-    // If round up returned in invalid value, fail.
+    // If round up returned an invalid value, fail.
     if ((byte_length != 0 && committed_size == 0) ||
         !u64_fits_size_t(committed_size)) {
       abort();
     }
+#if WASM_RT_NONCONFORMING_MEM64_MASK
+    if (is_masked64 && committed_size > WASM_RT_MEM64_VIRTUAL_SIZE) {
+      abort();
+    }
+#endif
     int ret = os_mprotect(addr, committed_size);
     if (ret != 0) {
       os_print_last_error("os_mprotect failed.");
@@ -120,7 +150,8 @@ static int MEMORY_API_NAME(expand_data_allocation)(MEMORY_TYPE* memory,
                                                    uint64_t new_size,
                                                    uint64_t delta_size) {
 #if WASM_RT_USE_MMAP
-  if (!memory->is64) {
+  const bool is_masked64 = MEMORY_API_NAME(wasm_rt_memory_is_masked64)(memory);
+  if (!memory->is64 || is_masked64) {
     const uint64_t old_commit_end = round_up_to_os_page_size(old_size);
     const uint64_t commit_end = round_up_to_os_page_size(new_size);
     // Safety check that all values make sense.
@@ -128,6 +159,12 @@ static int MEMORY_API_NAME(expand_data_allocation)(MEMORY_TYPE* memory,
         (new_size != 0 && commit_end == 0) || commit_end < old_commit_end) {
       return -1;
     }
+#if WASM_RT_NONCONFORMING_MEM64_MASK
+    if (is_masked64 && (new_size > WASM_RT_MEM64_VIRTUAL_SIZE ||
+                        commit_end > WASM_RT_MEM64_VIRTUAL_SIZE)) {
+      return -1;
+    }
+#endif
     // Expanded allocation sits on the same page. No change needed.
     if (commit_end == old_commit_end) {
       return 0;
@@ -198,6 +235,13 @@ void MEMORY_API_NAME(wasm_rt_free_memory)(MEMORY_TYPE* memory) {
     os_munmap((void*)memory->data, mmap_size);  // ignore error
     return;
   }
+#if WASM_RT_NONCONFORMING_MEM64_MASK
+  if (MEMORY_API_NAME(wasm_rt_memory_is_masked64)(memory)) {
+    const uint64_t mmap_size = get_mmap_size_for_memory64();
+    os_munmap((void*)memory->data, mmap_size);  // ignore error
+    return;
+  }
+#endif
 #endif
   free((void*)memory->data);
 }

@@ -1,0 +1,89 @@
+;;; TOOL: run-spec-wasm2c
+;;; ARGS*: --enable-custom-page-sizes --cflags=-DWASM_RT_NONCONFORMING_MEM64_MASK=1 --cflags=-DWASM_RT_MEM64_VIRTUAL_SIZE=0x100000000ULL --cflags=-DWASM_RT_MEM64_GUARD_SIZE=0x100000ULL
+
+;; Default-page-size memory64 with branchless 4 GiB masking + 1 MiB guard.
+(module
+  (memory i64 1 100000)
+
+  (func (export "store32") (param i64 i32)
+    (i32.store (local.get 0) (local.get 1)))
+
+  (func (export "load32") (param i64) (result i32)
+    (i32.load (local.get 0)))
+
+  (func (export "load64") (param i64) (result i64)
+    (i64.load (local.get 0)))
+
+  (func (export "load32_off1") (param i64) (result i32)
+    (i32.load offset=1 (local.get 0)))
+
+  (func (export "load32_large_off") (param i64) (result i32)
+    (i32.load offset=0x200000 (local.get 0)))
+
+  (func (export "grow") (param i64) (result i64)
+    (memory.grow (local.get 0)))
+)
+
+;; In-bounds reads and writes.
+(invoke "store32" (i64.const 0) (i32.const 0x12345678))
+(invoke "store32" (i64.const 16) (i32.const 0x23456789))
+(assert_return (invoke "load32" (i64.const 0)) (i32.const 0x12345678))
+(assert_return (invoke "load32" (i64.const 16)) (i32.const 0x23456789))
+
+;; Dynamic addresses wrap modulo WASM_RT_MEM64_VIRTUAL_SIZE (4 GiB).
+(assert_return (invoke "load32" (i64.const 0x100000000)) (i32.const 0x12345678))
+(assert_return (invoke "load32" (i64.const 0x200000010)) (i32.const 0x23456789))
+
+;; Uncommitted pages in [memory->size, virtual_size) trap via guard pages.
+(assert_trap (invoke "load32" (i64.const 65536)) "out of bounds memory access")
+(assert_trap (invoke "load64" (i64.const 65532)) "out of bounds memory access")
+(assert_trap (invoke "store32" (i64.const 65536) (i32.const 1)) "out of bounds memory access")
+
+;; Small constant offset crossing virtual_size lands in the trailing guard.
+(assert_trap (invoke "load32_off1" (i64.const 0xffffffff)) "out of bounds memory access")
+
+;; Constant offset > WASM_RT_MEM64_GUARD_SIZE - 16 uses checked bounds.
+(assert_trap (invoke "load32_large_off" (i64.const 0)) "out of bounds memory access")
+(assert_trap (invoke "load32_large_off" (i64.const 0xffffffff)) "out of bounds memory access")
+(assert_trap (invoke "load32_large_off" (i64.const -1)) "out of bounds memory access")
+
+;; Growing commits new pages and enforces the virtual_size cap.
+(assert_return (invoke "grow" (i64.const 1)) (i64.const 1))
+(assert_return (invoke "load32" (i64.const 65536)) (i32.const 0))
+(assert_trap (invoke "load32" (i64.const 131072)) "out of bounds memory access")
+(assert_return (invoke "grow" (i64.const 65536)) (i64.const -1))
+(assert_return (invoke "load32" (i64.const 0)) (i32.const 0x12345678))
+
+;; Zero-initial-page memory64 starts completely uncommitted and grows cleanly.
+(module
+  (memory i64 0 4)
+  (func (export "load8") (param i64) (result i32)
+    (i32.load8_u (local.get 0)))
+  (func (export "store8") (param i64 i32)
+    (i32.store8 (local.get 0) (local.get 1)))
+  (func (export "grow") (param i64) (result i64)
+    (memory.grow (local.get 0)))
+)
+
+(assert_trap (invoke "load8" (i64.const 0)) "out of bounds memory access")
+(assert_return (invoke "grow" (i64.const 1)) (i64.const 0))
+(invoke "store8" (i64.const 0) (i32.const 99))
+(assert_return (invoke "load8" (i64.const 0)) (i32.const 99))
+(assert_trap (invoke "load8" (i64.const 65536)) "out of bounds memory access")
+
+;; Custom-page-size memory64 must not use masking and must still trap OOB.
+(module
+  (memory i64 8 16 (pagesize 1))
+  (func (export "load8") (param i64) (result i32)
+    (i32.load8_u (local.get 0)))
+  (func (export "store8") (param i64 i32)
+    (i32.store8 (local.get 0) (local.get 1)))
+)
+
+(invoke "store8" (i64.const 0) (i32.const 77))
+(assert_return (invoke "load8" (i64.const 0)) (i32.const 77))
+(assert_trap (invoke "load8" (i64.const 8)) "out of bounds memory access")
+(assert_trap (invoke "load8" (i64.const 0x100000000)) "out of bounds memory access")
+(;; STDOUT ;;;
+23/23 tests passed.
+;;; STDOUT ;;)

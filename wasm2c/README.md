@@ -187,6 +187,35 @@ and without Segue:
 cd wasm2c/benchmarks/segue && make
 ```
 
+### Opt-in address masking for memory64 (`WASM_RT_NONCONFORMING_MEM64_MASK`)
+
+By default, 64-bit WebAssembly memories (`memory64`) use `calloc`/`realloc` and
+explicit per-access bounds checks because a full 64-bit linear memory cannot be
+backed by a fixed virtual guard reservation.
+
+Embedders targeting 64-bit hosts with `WASM_RT_MEMCHECK_GUARD_PAGES` can opt in
+to branchless power-of-two address masking with trailing `PROT_NONE`/`PAGE_NOACCESS`
+guard pages by defining `-DWASM_RT_NONCONFORMING_MEM64_MASK=1` when compiling
+both the generated C files and `wasm-rt-mem-impl.c`:
+
+- `WASM_RT_MEM64_VIRTUAL_SIZE` (default `16 GiB`): power-of-two virtual address
+  space cap (`>= 64 KiB`) for default-page-size 64-bit memories. Setting
+  `0x100000000ULL` (4 GiB) allows compilers to zero-extend 32-bit indices
+  without an explicit mask instruction on `arm64`/`x86_64`.
+- `WASM_RT_MEM64_GUARD_SIZE` (default `64 MiB`): size of the trailing guard
+  region (`>= 64 KiB`) mapped after `WASM_RT_MEM64_VIRTUAL_SIZE` so constant
+  memory offsets `<= WASM_RT_MEM64_GUARD_SIZE - 16` need no separate bounds
+  check.
+
+This configuration preserves software fault isolation (all accesses remain
+confined within the reserved virtual mapping and uncommitted pages trap with
+`WASM_RT_TRAP_OOB`), but is non-conforming to the WebAssembly specification:
+dynamic indices `>= WASM_RT_MEM64_VIRTUAL_SIZE` wrap modulo
+`WASM_RT_MEM64_VIRTUAL_SIZE` instead of trapping (unless they land in
+uncommitted pages), and `memory.grow` cannot grow past
+`WASM_RT_MEM64_VIRTUAL_SIZE`. Custom-page-size 64-bit memories continue to use
+explicit bounds checks.
+
 ## Looking at the generated header, `fac.h`
 
 The generated header file looks something like this:
