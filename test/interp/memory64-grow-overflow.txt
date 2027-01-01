@@ -1,0 +1,16 @@
+;;; TOOL: run-interp
+(module
+  (memory i64 1)
+  ;; 2^48 pages are 2^64 bytes. The grow must fail and keep the memory.
+  (func (export "grow_then_load") (result i64 i32)
+    i64.const 0
+    i32.const 42
+    i32.store
+    i64.const 281474976710655
+    memory.grow
+    i64.const 0
+    i32.load)
+)
+(;; STDOUT ;;;
+grow_then_load() => i64:18446744073709551615, i32:42
+;;; STDOUT ;;)
