@@ -1,0 +1,25 @@
+;;; TOOL: run-objdump-gen-wasm
+;;; ARGS1: -x
+magic
+version
+section("linking") {
+  2 ;; version
+  LINKING_SYMBOL_TABLE
+  4 ;; subsection size
+  leb_u32(100000000) ;; symbol count, with no symbols following
+}
+(;; STDERR ;;;
+0000019: warning: invalid sym count 100000000, only 0 bytes left in section
+;;; STDERR ;;)
+(;; STDOUT ;;;
+
+bad-symbol-count.wasm:	file format wasm 0x1
+
+Section Details:
+
+Custom:
+ - name: "linking"
+
+Code Disassembly:
+
+;;; STDOUT ;;)
