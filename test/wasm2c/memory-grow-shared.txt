@@ -1,0 +1,37 @@
+;;; TOOL: run-spec-wasm2c
+;;; ARGS*: --enable-threads
+;; A shared memory keeps its contents when it grows, and the new pages are zero.
+(module
+  (memory 1 4 shared)
+  (func (export "grow") (param i32) (result i32) (memory.grow (local.get 0)))
+  (func (export "size") (result i32) (memory.size))
+  (func (export "load") (param i32) (result i32) (i32.load (local.get 0)))
+  (func (export "store") (param i32 i32)
+    (i32.store (local.get 0) (local.get 1))))
+(assert_return (invoke "store" (i32.const 65532) (i32.const 42)))
+(assert_trap (invoke "load" (i32.const 65536)) "out of bounds memory access")
+(assert_return (invoke "grow" (i32.const 2)) (i32.const 1))
+(assert_return (invoke "load" (i32.const 65532)) (i32.const 42))
+(assert_return (invoke "load" (i32.const 65536)) (i32.const 0))
+(assert_trap (invoke "load" (i32.const 196608)) "out of bounds memory access")
+(assert_return (invoke "grow" (i32.const 2)) (i32.const -1))
+(assert_return (invoke "size") (i32.const 3))
+
+(module
+  (memory i64 1 4 shared)
+  (func (export "grow") (param i64) (result i64) (memory.grow (local.get 0)))
+  (func (export "size") (result i64) (memory.size))
+  (func (export "load") (param i64) (result i32) (i32.load (local.get 0)))
+  (func (export "store") (param i64 i32)
+    (i32.store (local.get 0) (local.get 1))))
+(assert_return (invoke "store" (i64.const 65532) (i32.const 42)))
+(assert_trap (invoke "load" (i64.const 65536)) "out of bounds memory access")
+(assert_return (invoke "grow" (i64.const 2)) (i64.const 1))
+(assert_return (invoke "load" (i64.const 65532)) (i32.const 42))
+(assert_return (invoke "load" (i64.const 65536)) (i32.const 0))
+(assert_trap (invoke "load" (i64.const 196608)) "out of bounds memory access")
+(assert_return (invoke "grow" (i64.const 2)) (i64.const -1))
+(assert_return (invoke "size") (i64.const 3))
+(;; STDOUT ;;;
+16/16 tests passed.
+;;; STDOUT ;;)

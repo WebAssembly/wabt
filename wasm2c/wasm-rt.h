@@ -686,7 +686,10 @@ uint64_t wasm_rt_grow_memory(wasm_rt_memory_t*, uint64_t pages);
 void wasm_rt_free_memory(wasm_rt_memory_t*);
 
 #ifdef WASM_RT_C11_AVAILABLE
-/** Shared memory version of wasm_rt_allocate_memory */
+/**
+ * Shared memory version of wasm_rt_allocate_memory. It reserves the maximum
+ * size, as the memory must not move when it grows.
+ */
 void wasm_rt_allocate_memory_shared(wasm_rt_shared_memory_t*,
                                     uint64_t initial_pages,
                                     uint64_t max_pages,

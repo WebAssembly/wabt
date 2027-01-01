@@ -152,11 +152,11 @@ static uint64_t round_up_to_os_page_size(uint64_t size) {
   return size;
 }
 
-// Only used for memory32. Returns the virtual memory reservation size including
-// guard pages.
-static uint64_t get_mmap_size_for_memory32(uint64_t max_pages,
-                                           uint32_t page_size) {
-  bool is_default32 = page_size == WASM_DEFAULT_PAGE_SIZE;
+// Returns the virtual memory reservation size including guard pages.
+static uint64_t get_mmap_size(uint64_t max_pages,
+                              uint32_t page_size,
+                              bool is64) {
+  bool is_default32 = page_size == WASM_DEFAULT_PAGE_SIZE && !is64;
 #if WASM_RT_MEMCHECK_GUARD_PAGES
   if (is_default32) {
     /* Reserve 8GiB. */

@@ -406,8 +406,9 @@ arguments and returning `void` . e.g.
 `wasm_rt_free_memory` frees the memory instance.
 
 `wasm_rt_allocate_memory_shared` initializes a memory instance that can be
-shared by different Wasm threads. Its operation is otherwise similar to
-`wasm_rt_allocate_memory`.
+shared by different Wasm threads. The memory must not move when it grows, because
+other threads can access it at the same time, so the maximum size is reserved
+here. Its operation is otherwise similar to `wasm_rt_allocate_memory`.
 
 `wasm_rt_grow_memory_shared` must grow the given shared memory instance by the
 given number of pages. It's operation is otherwise similar to
