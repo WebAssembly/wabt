@@ -1579,4 +1579,25 @@ R"w2c_template(                                  wasm_rt_tailcallee_t* next)
 )w2c_template"
 R"w2c_template(#endif
 )w2c_template"
+R"w2c_template(
+#if defined(__clang__)
+)w2c_template"
+R"w2c_template(#pragma STDC FP_CONTRACT OFF
+)w2c_template"
+R"w2c_template(#elif defined(__GNUC__) && !defined(__INTEL_COMPILER) && \
+)w2c_template"
+R"w2c_template(    !defined(__TINYC__) && (__GNUC__ * 100 + __GNUC_MINOR__ >= 406)
+)w2c_template"
+R"w2c_template(#pragma GCC optimize("fp-contract=off")
+)w2c_template"
+R"w2c_template(#elif defined(_MSC_VER) && _MSC_VER >= 1900
+)w2c_template"
+R"w2c_template(#pragma fp_contract(off)
+)w2c_template"
+R"w2c_template(#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+)w2c_template"
+R"w2c_template(#pragma STDC FP_CONTRACT OFF
+)w2c_template"
+R"w2c_template(#endif
+)w2c_template"
 ;

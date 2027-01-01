@@ -839,3 +839,14 @@ DEFINE_TABLE_FILL(externref)
   __attribute__((weak)) void func(void** instance_ptr, void* tail_call_stack, \
                                   wasm_rt_tailcallee_t* next)
 #endif
+
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#elif defined(__GNUC__) && !defined(__INTEL_COMPILER) && \
+    !defined(__TINYC__) && (__GNUC__ * 100 + __GNUC_MINOR__ >= 406)
+#pragma GCC optimize("fp-contract=off")
+#elif defined(_MSC_VER) && _MSC_VER >= 1900
+#pragma fp_contract(off)
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+#pragma STDC FP_CONTRACT OFF
+#endif
