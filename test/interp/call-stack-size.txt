@@ -1,0 +1,8 @@
+;;; TOOL: run-interp
+;;; ARGS1: -C 1
+(module
+  (func (export "recurse")
+    call 0))
+(;; STDOUT ;;;
+recurse() => error: call stack exhausted
+;;; STDOUT ;;)

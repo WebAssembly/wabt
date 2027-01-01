@@ -1128,13 +1128,19 @@ void Instance::Mark(Store& store) {
 
 //// Thread ////
 Thread::Thread(Store& store, Stream* trace_stream)
-    : store_(store), trace_stream_(trace_stream) {
+    : Thread(store,
+             Options{Options::kDefaultValueStackSize,
+                     Options::kDefaultCallStackSize, trace_stream}) {}
+
+Thread::Thread(Store& store, const Options& options)
+    : store_(store),
+      call_stack_size_(options.call_stack_size),
+      trace_stream_(options.trace_stream) {
   store.threads().insert(this);
 
-  Thread::Options options;
   frames_.reserve(options.call_stack_size);
   values_.reserve(options.value_stack_size);
-  if (trace_stream) {
+  if (trace_stream_) {
     trace_source_ = std::make_unique<TraceSource>(this);
   }
 }
@@ -1177,14 +1183,14 @@ Instance* Thread::GetCallerInstance() {
 }
 
 RunResult Thread::PushCall(Ref func, u32 offset, Trap::Ptr* out_trap) {
-  TRAP_IF(frames_.size() == frames_.capacity(), "call stack exhausted");
+  TRAP_IF(frames_.size() >= call_stack_size_, "call stack exhausted");
   frames_.emplace_back(func, values_.size(), exceptions_.size(), offset, inst_,
                        mod_);
   return RunResult::Ok;
 }
 
 RunResult Thread::PushCall(const DefinedFunc& func, Trap::Ptr* out_trap) {
-  TRAP_IF(frames_.size() == frames_.capacity(), "call stack exhausted");
+  TRAP_IF(frames_.size() >= call_stack_size_, "call stack exhausted");
   inst_ = store_.UnsafeGet<Instance>(func.instance()).get();
   mod_ = store_.UnsafeGet<Module>(inst_->module()).get();
   frames_.emplace_back(func.self(), values_.size(), exceptions_.size(),
@@ -1193,7 +1199,7 @@ RunResult Thread::PushCall(const DefinedFunc& func, Trap::Ptr* out_trap) {
 }
 
 RunResult Thread::PushCall(const HostFunc& func, Trap::Ptr* out_trap) {
-  TRAP_IF(frames_.size() == frames_.capacity(), "call stack exhausted");
+  TRAP_IF(frames_.size() >= call_stack_size_, "call stack exhausted");
   inst_ = nullptr;
   mod_ = nullptr;
   frames_.emplace_back(func.self(), values_.size(), exceptions_.size(), 0,

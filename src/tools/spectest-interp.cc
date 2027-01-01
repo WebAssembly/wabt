@@ -67,6 +67,17 @@ examples:
   $ spectest-interp test.json
 )";
 
+static u32 ParseStackSize(const std::string& argument,
+                          const char* option_name) {
+  u32 size;
+  if (Failed(ParseInt32(argument, &size, ParseIntType::UnsignedOnly)) ||
+      size == 0) {
+    fprintf(stderr, "Invalid %s size: %s\n", option_name, argument.c_str());
+    exit(1);
+  }
+  return size;
+}
+
 static void ParseOptions(int argc, char** argv) {
   OptionParser parser("spectest-interp", s_description);
 
@@ -78,14 +89,14 @@ static void ParseOptions(int argc, char** argv) {
   parser.AddOption('V', "value-stack-size", "SIZE",
                    "Size in elements of the value stack",
                    [](const std::string& argument) {
-                     // TODO(binji): validate.
-                     s_thread_options.value_stack_size = atoi(argument.c_str());
+                     s_thread_options.value_stack_size =
+                         ParseStackSize(argument, "value stack");
                    });
   parser.AddOption('C', "call-stack-size", "SIZE",
                    "Size in elements of the call stack",
                    [](const std::string& argument) {
-                     // TODO(binji): validate.
-                     s_thread_options.call_stack_size = atoi(argument.c_str());
+                     s_thread_options.call_stack_size =
+                         ParseStackSize(argument, "call stack");
                    });
   parser.AddOption('t', "trace", "Trace execution",
                    []() { s_trace_stream = s_stdout_stream.get(); });
@@ -1465,8 +1476,10 @@ ActionResult CommandRunner::RunAction(int line_number,
   switch (action->type) {
     case ActionType::Invoke: {
       auto* func = cast<interp::Func>(extern_.get());
-      auto ok = func->Call(store_, action->args, result.values, &result.trap,
-                           s_trace_stream);
+      Thread::Options thread_options = s_thread_options;
+      thread_options.trace_stream = s_trace_stream;
+      Thread thread(store_, thread_options);
+      auto ok = func->Call(thread, action->args, result.values, &result.trap);
       assert((ok == Result::Ok) == (!result.trap));
       result.types = func->type().results;
       if (verbose == RunVerbosity::Verbose) {

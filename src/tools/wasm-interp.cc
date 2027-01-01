@@ -133,6 +133,17 @@ Result ParseWasmValue(std::string argument, Value& val) {
   return result;
 }
 
+static u32 ParseStackSize(const std::string& argument,
+                          const char* option_name) {
+  u32 size;
+  if (Failed(ParseInt32(argument, &size, ParseIntType::UnsignedOnly)) ||
+      size == 0) {
+    fprintf(stderr, "Invalid %s size: %s\n", option_name, argument.c_str());
+    exit(1);
+  }
+  return size;
+}
+
 static void ParseOptions(int argc, char** argv) {
   OptionParser parser("wasm-interp", s_description);
 
@@ -144,14 +155,14 @@ static void ParseOptions(int argc, char** argv) {
   parser.AddOption('V', "value-stack-size", "SIZE",
                    "Size in elements of the value stack",
                    [](const std::string& argument) {
-                     // TODO(binji): validate.
-                     s_thread_options.value_stack_size = atoi(argument.c_str());
+                     s_thread_options.value_stack_size =
+                         ParseStackSize(argument, "value stack");
                    });
   parser.AddOption('C', "call-stack-size", "SIZE",
                    "Size in elements of the call stack",
                    [](const std::string& argument) {
-                     // TODO(binji): validate.
-                     s_thread_options.call_stack_size = atoi(argument.c_str());
+                     s_thread_options.call_stack_size =
+                         ParseStackSize(argument, "call stack");
                    });
   parser.AddOption('t', "trace", "Trace execution",
                    []() { s_trace_stream = s_stdout_stream.get(); });
@@ -238,8 +249,10 @@ Result RunSpecificExports(const Instance::Ptr& instance,
         auto func = s_store.UnsafeGet<Func>(instance->funcs()[export_.index]);
         Values results;
         Trap::Ptr trap;
-        result |=
-            func->Call(s_store, call_.args, results, &trap, s_trace_stream);
+        Thread::Options thread_options = s_thread_options;
+        thread_options.trace_stream = s_trace_stream;
+        Thread thread(s_store, thread_options);
+        result |= func->Call(thread, call_.args, results, &trap);
         WriteCall(s_stdout_stream.get(), export_.type.name, *func_type,
                   call_.args, results, trap);
       }
@@ -269,7 +282,10 @@ Result RunAllExports(const Instance::Ptr& instance, Errors* errors) {
       Values params;
       Values results;
       Trap::Ptr trap;
-      result |= func->Call(s_store, params, results, &trap, s_trace_stream);
+      Thread::Options thread_options = s_thread_options;
+      thread_options.trace_stream = s_trace_stream;
+      Thread thread(s_store, thread_options);
+      result |= func->Call(thread, params, results, &trap);
       WriteCall(s_stdout_stream.get(), export_.type.name, *func_type, params,
                 results, trap);
     }
@@ -432,8 +448,10 @@ static Result ReadAndRunModule(const char* module_filename) {
   }
 #ifdef WITH_WASI
   if (s_wasi) {
+    Thread::Options thread_options = s_thread_options;
+    thread_options.trace_stream = s_trace_stream;
     CHECK_RESULT(
-        WasiRunStart(instance, &uvwasi, s_stderr_stream.get(), s_trace_stream));
+        WasiRunStart(instance, &uvwasi, s_stderr_stream.get(), thread_options));
   }
 #endif
 

@@ -1102,6 +1102,7 @@ class Thread {
   };
 
   Thread(Store& store, Stream* trace_stream = nullptr);
+  Thread(Store& store, const Options& options);
   ~Thread();
 
   RunResult Run(Trap::Ptr* out_trap);
@@ -1263,6 +1264,8 @@ class Thread {
   Store& store_;
   Instance* inst_ = nullptr;
   Module* mod_ = nullptr;
+
+  u32 call_stack_size_;
 
   // Tracing.
   Stream* trace_stream_;

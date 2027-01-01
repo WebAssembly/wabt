@@ -36,7 +36,7 @@ Result WasiBindImports(const Module::Ptr& module,
 Result WasiRunStart(const Instance::Ptr& instance,
                     uvwasi_s* uvwasi,
                     Stream* stream,
-                    Stream* trace_stream);
+                    const Thread::Options& thread_options);
 
 }  // namespace interp
 }  // namespace wabt

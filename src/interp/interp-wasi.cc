@@ -697,7 +697,7 @@ Result WasiBindImports(const Module::Ptr& module,
 Result WasiRunStart(const Instance::Ptr& instance,
                     uvwasi_s* uvwasi,
                     Stream* err_stream,
-                    Stream* trace_stream) {
+                    const Thread::Options& thread_options) {
   Store* store = instance.store();
   auto module = store->UnsafeGet<Module>(instance->module());
   auto&& module_desc = module->desc();
@@ -740,14 +740,16 @@ Result WasiRunStart(const Instance::Ptr& instance,
   }
 
   // Register memory
-  WasiInstance wasi(instance, uvwasi, memory.get(), trace_stream);
+  WasiInstance wasi(instance, uvwasi, memory.get(),
+                    thread_options.trace_stream);
   wasiInstances[instance.get()] = &wasi;
 
   // Call start ([] -> [])
   Values params;
   Values results;
   Trap::Ptr trap;
-  Result res = start->Call(*store, params, results, &trap, trace_stream);
+  Thread thread(*store, thread_options);
+  Result res = start->Call(thread, params, results, &trap);
   if (trap) {
     WriteTrap(err_stream, "error", trap);
   }
