@@ -855,10 +855,11 @@ Result WastParser::ParseVar(Var* out_var) {
     Token token = Consume();
     std::string_view sv = token.literal().text;
     uint64_t index = kInvalidIndex;
-    if (Failed(ParseUint64(sv, &index))) {
+    if (Failed(ParseUint64(sv, &index)) || index > 0xffffffffu) {
       // Print an error, but don't fail parsing.
       Error(token.loc, "invalid int \"" PRIstringview "\"",
             WABT_PRINTF_STRING_VIEW_ARG(sv));
+      index = kInvalidIndex;
     }
 
     *out_var = Var(index, token.loc);
