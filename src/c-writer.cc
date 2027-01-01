@@ -2126,13 +2126,14 @@ void CWriter::ComputeSimdScope() {
       module_->features_used.simd &&
       (std::any_of(module_->globals.begin(), module_->globals.end(),
                    [](const auto& x) { return x->type == Type::V128; }) ||
-       // WriteMultivalueResultTypes emits structs for all multi-value types,
-       // including those that never appear in an import or export.
+       // Check all result lists, including internal functions returning a
+       // single v128. WriteMultivalueResultTypes emits header structs for
+       // all multi-value results, even for types used only internally.
        std::any_of(module_->types.begin(), module_->types.end(),
                    [](const auto& type) {
                      const auto& results =
                          cast<FuncType>(type)->sig.result_types;
-                     return results.size() > 1 && types_use_simd(results);
+                     return types_use_simd(results);
                    }) ||
        std::any_of(module_->imports.begin(), module_->imports.end(),
                    [](const auto& x) {

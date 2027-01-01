@@ -10,6 +10,16 @@
     drop))
 
 (assert_return (invoke "first") (i32.const 42))
+
+;; Only the internal function returns a single v128.
+(module
+  (func $vector (result v128)
+    v128.const i32x4 42 0 0 0)
+  (func (export "lane") (result i32)
+    call $vector
+    i32x4.extract_lane 0))
+
+(assert_return (invoke "lane") (i32.const 42))
 (;; STDOUT ;;;
-1/1 tests passed.
+2/2 tests passed.
 ;;; STDOUT ;;)
