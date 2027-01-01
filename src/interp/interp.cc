@@ -709,7 +709,10 @@ Result Memory::Match(class Store& store,
 
 Result Memory::Grow(u64 count) {
   u64 new_pages;
-  if (CanGrow<u64>(type_.limits, pages_, count, &new_pages)) {
+  // A memory64 page count can be valid while its size in bytes is not
+  // representable, so check that before the multiplication below.
+  if (CanGrow<u64>(type_.limits, pages_, count, &new_pages) &&
+      new_pages <= data_.max_size() / type_.page_size) {
     // Grow the limits of the memory too, so that if it is used as an
     // import to another module its new size is honored.
     type_.limits.initial += count;
