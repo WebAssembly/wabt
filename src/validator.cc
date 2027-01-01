@@ -190,7 +190,7 @@ ScriptValidator::ScriptValidator(Errors* errors,
 
 void ScriptValidator::PrintError(const Location* loc, const char* format, ...) {
   result_ = Result::Error;
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   errors_->emplace_back(ErrorLevel::Error, *loc, script_->filename, buffer);
 }
 

@@ -33,10 +33,6 @@
 #include "wabt/stream.h"
 #include "wabt/utf8.h"
 
-#if HAVE_ALLOCA
-#include <alloca.h>
-#endif
-
 #define ERROR(...)           \
   do {                       \
     PrintError(__VA_ARGS__); \
@@ -245,7 +241,7 @@ void WABT_PRINTF_FORMAT(2, 3) BinaryReader::PrintError(const char* format,
           ? ErrorLevel::Warning
           : ErrorLevel::Error;
 
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   Error error(error_level, Location(state_.offset), std::string_view(), buffer);
   bool handled = delegate_->OnError(error);
 

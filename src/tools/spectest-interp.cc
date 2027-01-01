@@ -445,7 +445,7 @@ wabt::Result JSONParser::ReadFile(std::string_view spec_json_filename) {
 }
 
 void JSONParser::PrintError(const char* format, ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   fprintf(stderr, "%s:%d:%d: %s\n", std::string(spec_json_filename_).c_str(),
           loc_.line, loc_.first_column, buffer);
 }
@@ -518,11 +518,8 @@ wabt::Result JSONParser::Expect(const char* s) {
 }
 
 wabt::Result JSONParser::ExpectKey(const char* key) {
-  size_t keylen = strlen(key);
-  size_t quoted_len = keylen + 2 + 1;
-  char* quoted = static_cast<char*>(alloca(quoted_len));
-  snprintf(quoted, quoted_len, "\"%s\"", key);
-  EXPECT(quoted);
+  std::string quoted = StringPrintf("\"%s\"", key);
+  EXPECT(quoted.c_str());
   EXPECT(":");
   return wabt::Result::Ok;
 }
@@ -1443,7 +1440,7 @@ wabt::Result CommandRunner::Run(const Script& script) {
 }
 
 void CommandRunner::PrintError(uint32_t line_number, const char* format, ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   printf("%s:%u: %s\n", source_filename_.c_str(), line_number, buffer);
 }
 

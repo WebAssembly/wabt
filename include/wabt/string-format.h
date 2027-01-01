@@ -33,18 +33,23 @@
 #define WABT_PRINTF_TYPE_CODE(x) \
   (static_cast<int32_t>(x) < 0 ? "-" : ""), std::abs(static_cast<int64_t>(x))
 
-#define WABT_DEFAULT_SNPRINTF_ALLOCA_BUFSIZE 128
-#define WABT_SNPRINTF_ALLOCA(buffer, len, format)                          \
+// Formats into a small stack buffer, or into a heap buffer if the result does
+// not fit. The result can quote names from the input, so its length is not
+// bounded.
+#define WABT_DEFAULT_SNPRINTF_BUFSIZE 128
+#define WABT_SNPRINTF_BUFFER(buffer, len, format)                          \
   va_list args;                                                            \
   va_list args_copy;                                                       \
   va_start(args, format);                                                  \
   va_copy(args_copy, args);                                                \
-  char fixed_buf[WABT_DEFAULT_SNPRINTF_ALLOCA_BUFSIZE];                    \
+  char fixed_buf[WABT_DEFAULT_SNPRINTF_BUFSIZE];                           \
+  std::vector<char> heap_buf;                                              \
   char* buffer = fixed_buf;                                                \
   size_t len = wabt_vsnprintf(fixed_buf, sizeof(fixed_buf), format, args); \
   va_end(args);                                                            \
   if (len + 1 > sizeof(fixed_buf)) {                                       \
-    buffer = static_cast<char*>(alloca(len + 1));                          \
+    heap_buf.resize(len + 1);                                              \
+    buffer = heap_buf.data();                                              \
     len = wabt_vsnprintf(buffer, len + 1, format, args_copy);              \
   }                                                                        \
   va_end(args_copy)

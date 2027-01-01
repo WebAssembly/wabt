@@ -129,7 +129,7 @@ int OptionParser::Match(const char* s,
 }
 
 void OptionParser::Errorf(const char* format, ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   std::string msg(program_name_);
   msg += ": ";
   msg += buffer;

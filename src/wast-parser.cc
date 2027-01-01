@@ -567,7 +567,7 @@ WastParser::WastParser(WastLexer* lexer,
     : lexer_(lexer), errors_(errors), options_(options) {}
 
 void WastParser::Error(Location loc, const char* format, ...) {
-  WABT_SNPRINTF_ALLOCA(buffer, length, format);
+  WABT_SNPRINTF_BUFFER(buffer, length, format);
   errors_->emplace_back(ErrorLevel::Error, loc, lexer_->Filename(), buffer);
 }
 
