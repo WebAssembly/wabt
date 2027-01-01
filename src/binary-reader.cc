@@ -2417,7 +2417,7 @@ Result BinaryReader::ReadLinkingSection(Offset section_size) {
     uint32_t count;
     switch (static_cast<LinkingEntryType>(linking_type)) {
       case LinkingEntryType::SymbolTable:
-        CHECK_RESULT(ReadU32Leb128(&count, "sym count"));
+        CHECK_RESULT(ReadCount(&count, "sym count"));
         CALLBACK(OnSymbolCount, count);
         for (Index i = 0; i < count; ++i) {
           std::string_view name;
