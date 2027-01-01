@@ -149,13 +149,15 @@ configure_file(src/config.h.in include/wabt/config.h @ONLY)
 
 if (WITH_BOUNDS_CHECKS)
   # operator[] of std::vector, std::string and others then stops the program on
-  # an index that is out of range, also in release builds. These are the macros
-  # of libstdc++, libc++ and the MSVC standard library, in this order. Each
-  # library ignores the macros of the others.
-  add_compile_definitions(
-    $<$<COMPILE_LANGUAGE:CXX>:_GLIBCXX_ASSERTIONS>
-    $<$<COMPILE_LANGUAGE:CXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>
-    $<$<COMPILE_LANGUAGE:CXX>:_MSVC_STL_HARDENING=1>)
+  # an index that is out of range, also in release builds.
+  if (COMPILER_IS_MSVC)
+    add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:_MSVC_STL_HARDENING=1>)
+  else ()
+    # The macros of libstdc++ and libc++. Each library ignores the other one.
+    add_compile_definitions(
+      $<$<COMPILE_LANGUAGE:CXX>:_GLIBCXX_ASSERTIONS>
+      $<$<COMPILE_LANGUAGE:CXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>)
+  endif ()
 endif ()
 
 
