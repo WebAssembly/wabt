@@ -1,0 +1,23 @@
+;;; TOOL: run-spec-wasm2c
+;; A branch to a try_table's own label leaves the try_table; it must not run
+;; the catch clauses, even if an exception was caught earlier.
+(module
+  (tag $t)
+  (func (export "br_own_label") (param i32) (result i32)
+    (block $caught
+      (try_table $done (catch $t $caught)
+        (br_if $done (local.get 0)))
+      (return (i32.const 1)))
+    (i32.const 2))
+  (func (export "throw_and_catch")
+    (block $caught
+      (try_table (catch $t $caught)
+        (throw $t)))))
+
+(assert_return (invoke "br_own_label" (i32.const 1)) (i32.const 1))
+(assert_return (invoke "throw_and_catch"))
+(assert_return (invoke "br_own_label" (i32.const 1)) (i32.const 1))
+(assert_return (invoke "br_own_label" (i32.const 0)) (i32.const 1))
+(;; STDOUT ;;;
+4/4 tests passed.
+;;; STDOUT ;;)
