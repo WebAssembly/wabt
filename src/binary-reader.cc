@@ -384,26 +384,29 @@ Result BinaryReader::ReadS64Leb128(uint64_t* out_value, const char* desc) {
 // for "func" and the two-byte encoding f0 7f for -16, which is not a
 // type index and is not the single-byte abstract type 0x70 either.
 Result BinaryReader::ReadHeapType(int64_t* out_value, const char* desc) {
+  const uint8_t* p = state_.data.data() + state_.offset;
+  const uint8_t* end = state_.data.data() + read_end_;
   int64_t value = 0;
-  int shift = 0;
-  size_t bytes_read = 0;
-  uint8_t byte = 0;
-  do {
-    ERROR_UNLESS(bytes_read < 5, "invalid heap type: %s", desc);
-    CHECK_RESULT(ReadU8(&byte, desc));
-    ++bytes_read;
-    value |= static_cast<int64_t>(byte & 0x7f) << shift;
-    shift += 7;
-  } while (byte & 0x80);
-
-  if (shift < 64 && (byte & 0x40)) {
-    value |= -1LL << shift;
+  size_t bytes_read = ReadS33Leb128(p, end, &value);
+  if (bytes_read == 0) {
+    // Advance over the bytes that were present, up to the five-byte
+    // s33 limit, so the error offset matches the encoding.
+    size_t available = static_cast<size_t>(end - p);
+    size_t consumed = 0;
+    while (consumed < available && consumed < 5) {
+      ++consumed;
+      if ((p[consumed - 1] & 0x80) == 0) {
+        break;
+      }
+    }
+    state_.offset += consumed;
+    bool terminated = consumed > 0 && (p[consumed - 1] & 0x80) == 0;
+    ERROR_UNLESS(terminated || consumed == 5, "unable to read uint8_t: %s",
+                 desc);
+    ERROR("invalid heap type: %s", desc);
   }
+  state_.offset += bytes_read;
 
-  // An s33 holds values in [-2^32, 2^32).  In particular the unused
-  // high bits of a five-byte encoding must be a sign extension.
-  ERROR_UNLESS(value >= -(1LL << 32) && value < (1LL << 32),
-               "invalid heap type: %s", desc);
   // A negative value is an abstract heap type and must use its
   // single-byte encoding.
   ERROR_UNLESS(value >= 0 || bytes_read == 1, "invalid heap type: %s", desc);
