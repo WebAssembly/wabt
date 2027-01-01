@@ -286,7 +286,9 @@ size_t ReadS32Leb128(const uint8_t* p,
   }
 }
 
-size_t ReadS33Leb128(const uint8_t* p, const uint8_t* end, int64_t* out_value) {
+size_t ReadS33Leb128(const uint8_t* p,
+                     const uint8_t* end,
+                     int64_t* out_value) {
   if (p < end && (p[0] & 0x80) == 0) {
     uint64_t result = LEB128_1(uint64_t);
     *out_value = SIGN_EXTEND(int64_t, result, 6);
