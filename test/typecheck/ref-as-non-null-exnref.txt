@@ -1,0 +1,6 @@
+;;; TOOL: wat2wasm
+;;; ARGS: --enable-function-references
+(module
+  (func (param exnref) (result exnref)
+    local.get 0
+    ref.as_non_null))

@@ -66,6 +66,7 @@ std::string TypedValueToString(const TypedValue& tv) {
     case Type::Array:
     case Type::Void:
     case Type::Any:
+    case Type::AnyRef:
     case Type::I8U:
     case Type::I16U:
     case Type::I32U:
