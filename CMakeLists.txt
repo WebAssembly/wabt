@@ -398,6 +398,9 @@ set(WABT_LIBRARY_H
 set(WABT_LIBRARY_SRC ${WABT_LIBRARY_CC} ${WABT_LIBRARY_H})
 
 add_library(wabt STATIC ${WABT_LIBRARY_SRC})
+if (NOT DEFINED CMAKE_POSITION_INDEPENDENT_CODE)
+  set_target_properties(wabt PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif ()
 add_dependencies(wabt gen-wasm2c-prebuilt-target)
 add_library(wabt::wabt ALIAS wabt)
 
