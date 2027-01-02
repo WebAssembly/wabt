@@ -502,6 +502,20 @@ Result BinaryReaderInterp::EmitBrCond(Opcode opcode, Index depth) {
   if (opcode == Opcode::BrOnNonNull && drop_count > 0) {
     drop_count--;
   }
+  // The validator for br_on_non_null consumes the reference as a
+  // label value, so it is not on the type stack. The flipped BrOnNull
+  // pushes the (non-null) reference back before the branch, so one
+  // more value needs to be dropped than the type stack suggests --
+  // but only when the label values are all present on the type stack;
+  // in unreachable code the count is clamped and must be left alone.
+  // Note: opcode contains the flipped value.
+  if (opcode == Opcode::BrOnNull) {
+    SharedValidator::Label* label;
+    CHECK_RESULT(validator_.GetLabel(depth, &label));
+    if (validator_.type_stack_size() - label->type_stack_limit >= keep_count) {
+      drop_count++;
+    }
+  }
   EmitBr(depth, drop_count, keep_count, catch_drop_count);
   istream_.ResolveFixupU32(fixup);
   return Result::Ok;
