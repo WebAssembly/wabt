@@ -1,0 +1,18 @@
+;;; TOOL: run-interp
+(module
+  ;; Each i32 lane sums four products of i8 lanes, plus the accumulator lane.
+  (func (export "relaxed_dot_add_positive") (result v128)
+    v128.const i8x16 1 1 1 1  2 3 4 5  127 127 127 127  0 0 0 0
+    v128.const i8x16 1 1 1 1  1 1 1 1  127 127 127 127  0 0 0 0
+    v128.const i32x4 0 10 1 7
+    i32x4.relaxed_dot_i8x16_i7x16_add_s)
+  (func (export "relaxed_dot_add_negative") (result v128)
+    v128.const i8x16 -1 -1 -1 -1  -128 -128 -128 -128  0 0 0 0  0 0 0 0
+    v128.const i8x16 1 1 1 1  127 127 127 127  0 0 0 0  0 0 0 0
+    v128.const i32x4 0 0 0 0
+    i32x4.relaxed_dot_i8x16_i7x16_add_s)
+)
+(;; STDOUT ;;;
+relaxed_dot_add_positive() => v128 i32x4:0x00000004 0x00000018 0x0000fc05 0x00000007
+relaxed_dot_add_negative() => v128 i32x4:0xfffffffc 0xffff0200 0x00000000 0x00000000
+;;; STDOUT ;;)
