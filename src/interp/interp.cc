@@ -2747,8 +2747,8 @@ RunResult Thread::DoSimdDotAdd() {
     u8 laneidx = i * 4;
     // The two i16 lanes that i16x8.relaxed_dot_i8x16_i7x16_s gives, which are
     // then added with sign extension.
-    s16 lo = s16(lhs[laneidx] * rhs[laneidx] +
-                 lhs[laneidx + 1] * rhs[laneidx + 1]);
+    s16 lo =
+        s16(lhs[laneidx] * rhs[laneidx] + lhs[laneidx + 1] * rhs[laneidx + 1]);
     s16 hi = s16(lhs[laneidx + 2] * rhs[laneidx + 2] +
                  lhs[laneidx + 3] * rhs[laneidx + 3]);
     result[i] = Add(Add(SL(s32(lo)), SL(s32(hi))), acc[i]);
