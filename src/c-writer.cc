@@ -508,7 +508,9 @@ class CWriter {
 
   void PushFuncSection(std::string_view include_condition = "");
 
-  bool IsImport(const std::string& name) const;
+  bool IsImport(ModuleFieldType type, const std::string& name) const;
+  const std::string& ImportModuleName(ModuleFieldType type,
+                                      const std::string& name) const;
 
   const WriteCOptions& options_;
   const Module* module_ = nullptr;
@@ -1000,7 +1002,7 @@ void CWriter::DefineImportName(const Import* import,
       break;
   }
 
-  import_module_sym_map_.emplace(name, import->module_name);
+  import_module_sym_map_.emplace(name + MangleField(type), import->module_name);
 
   const std::string mangled = ExportName(module, field_name);
   global_syms_.erase(mangled);  // duplicate imports are allowed
@@ -1210,21 +1212,21 @@ void CWriter::Write(const GlobalName& name) {
 }
 
 void CWriter::Write(const TagSymbol& name) {
-  if (!IsImport(name.name)) {
+  if (!IsImport(name.type, name.name)) {
     Write("&");
   }
   Write(GlobalName(name));
 }
 
 void CWriter::Write(const ExternalInstancePtr& name) {
-  if (!IsImport(name.name)) {
+  if (!IsImport(name.type, name.name)) {
     Write("&");
   }
   Write("instance->", GlobalName(name));
 }
 
 void CWriter::Write(const ExternalRef& name) {
-  if (name.type == ModuleFieldType::Func || !IsImport(name.name)) {
+  if (name.type == ModuleFieldType::Func || !IsImport(name.type, name.name)) {
     Write(GlobalName(name));
   } else {
     Write("(*", GlobalName(name), ")");
@@ -1240,7 +1242,7 @@ void CWriter::Write(const TailCallRef& name) {
 }
 
 void CWriter::Write(const ExternalInstanceRef& name) {
-  if (IsImport(name.name)) {
+  if (IsImport(name.type, name.name)) {
     Write("(*instance->", GlobalName(name), ")");
   } else {
     Write("instance->", GlobalName(name));
@@ -1582,16 +1584,18 @@ void CWriter::WriteInitExprTerminal(const Expr* expr) {
       Write("(wasm_rt_funcref_t){", FuncTypeExpr(func_type), ", ",
             "(wasm_rt_function_ptr_t)", WrapperRef(func->name), ", {");
       if (options_.features.tail_call_enabled() &&
-          (IsImport(func->name) || func->features_used.tailcall)) {
+          (IsImport(ModuleFieldType::Func, func->name) ||
+           func->features_used.tailcall)) {
         Write(TailCallRef(func->name));
       } else {
         Write("NULL");
       }
       Write("}, ");
 
-      if (IsImport(func->name)) {
-        Write("instance->", GlobalName(ModuleFieldType::Import,
-                                       import_module_sym_map_[func->name]));
+      if (IsImport(ModuleFieldType::Func, func->name)) {
+        Write("instance->",
+              GlobalName(ModuleFieldType::Import,
+                         ImportModuleName(ModuleFieldType::Func, func->name)));
       } else {
         Write("instance");
       }
@@ -1687,7 +1691,8 @@ void CWriter::WriteTailcalleeParamTypes() {
   // for any type entry referenced in a return_call_indirect instruction.
 
   for (const Func* func : module_->funcs) {
-    if (IsImport(func->name) || func->features_used.tailcall) {
+    if (IsImport(ModuleFieldType::Func, func->name) ||
+        func->features_used.tailcall) {
       if (func->decl.sig.GetNumParams() > 1) {
         DeclareStruct(func->decl.sig.param_types);
       }
@@ -2463,7 +2468,7 @@ void CWriter::WriteFuncRefWrapper(const Func* func) {
   Write(ExternalRef(ModuleFieldType::Func, func->name));
 
   std::string target_module_name;
-  if (IsImport(func->name)) {
+  if (IsImport(ModuleFieldType::Func, func->name)) {
     std::string external_module = import_func_module_map_[func->name];
     assert(external_module != "");
     target_module_name = ModuleInstanceTypeName(external_module);
@@ -2531,22 +2536,25 @@ void CWriter::WriteElemInitializers() {
           // instance of the import from the module instance (see
           // funcref_table_init); a function defined here uses the module
           // instance itself.
-          Write(IsImport(func->name) ? "{RefImportFunc, " : "{RefFunc, ",
+          Write(IsImport(ModuleFieldType::Func, func->name) ? "{RefImportFunc, "
+                                                            : "{RefFunc, ",
                 FuncTypeExpr(func_type), ", (wasm_rt_function_ptr_t)",
                 WrapperRef(func->name), ", {");
           if (options_.features.tail_call_enabled() &&
-              (IsImport(func->name) || func->features_used.tailcall)) {
+              (IsImport(ModuleFieldType::Func, func->name) ||
+               func->features_used.tailcall)) {
             Write(TailCallRef(func->name));
           } else {
             Write("NULL");
           }
           Write("}, ");
 
-          if (IsImport(func->name)) {
-            Write("offsetof(", ModuleInstanceTypeName(), ", ",
-                  GlobalName(ModuleFieldType::Import,
-                             import_module_sym_map_[func->name]),
-                  ")");
+          if (IsImport(ModuleFieldType::Func, func->name)) {
+            Write(
+                "offsetof(", ModuleInstanceTypeName(), ", ",
+                GlobalName(ModuleFieldType::Import,
+                           ImportModuleName(ModuleFieldType::Func, func->name)),
+                ")");
           } else {
             Write("0");
           }
@@ -2558,7 +2566,7 @@ void CWriter::WriteElemInitializers() {
         case ExprType::GlobalGet: {
           const Global* global =
               module_->GetGlobal(cast<GlobalGetExpr>(&expr)->var);
-          assert(IsImport(global->name));
+          assert(IsImport(ModuleFieldType::Global, global->name));
           Write("{GlobalGet, NULL, NULL, {NULL}, offsetof(",
                 ModuleInstanceTypeName(), ", ",
                 GlobalName(ModuleFieldType::Global, global->name), ")},",
@@ -2806,10 +2814,10 @@ void CWriter::WriteExports(CWriterPhase kind) {
         }
         Write(ExternalRef(ModuleFieldType::Func, internal_name), "(");
 
-        if (IsImport(internal_name)) {
-          Write("instance->",
-                GlobalName(ModuleFieldType::Import,
-                           import_module_sym_map_[internal_name]));
+        if (IsImport(ModuleFieldType::Func, internal_name)) {
+          Write("instance->", GlobalName(ModuleFieldType::Import,
+                                         ImportModuleName(ModuleFieldType::Func,
+                                                          internal_name)));
         } else {
           Write("instance");
         }
@@ -2870,7 +2878,8 @@ void CWriter::WriteTailCallExports(CWriterPhase kind) {
 
     const Func* func = module_->GetFunc(export_->var);
 
-    if (!IsImport(func->name) && !func->features_used.tailcall) {
+    if (!IsImport(ModuleFieldType::Func, func->name) &&
+        !func->features_used.tailcall) {
       continue;
     }
 
@@ -2931,10 +2940,11 @@ void CWriter::WriteInit() {
 
   for (Var* var : module_->starts) {
     Write(ExternalRef(ModuleFieldType::Func, module_->GetFunc(*var)->name));
-    if (IsImport(module_->GetFunc(*var)->name)) {
+    if (IsImport(ModuleFieldType::Func, module_->GetFunc(*var)->name)) {
       Write("(instance->",
             GlobalName(ModuleFieldType::Import,
-                       import_module_sym_map_[module_->GetFunc(*var)->name]),
+                       ImportModuleName(ModuleFieldType::Func,
+                                        module_->GetFunc(*var)->name)),
             ");");
     } else {
       Write("(instance);");
@@ -3127,8 +3137,13 @@ void CWriter::PushFuncSection(std::string_view include_condition) {
   stream_ = &func_sections_.back().second;
 }
 
-bool CWriter::IsImport(const std::string& name) const {
-  return import_module_sym_map_.contains(name);
+bool CWriter::IsImport(ModuleFieldType type, const std::string& name) const {
+  return import_module_sym_map_.contains(name + MangleField(type));
+}
+
+const std::string& CWriter::ImportModuleName(ModuleFieldType type,
+                                             const std::string& name) const {
+  return import_module_sym_map_.at(name + MangleField(type));
 }
 
 template <typename sources>
@@ -3807,9 +3822,10 @@ void CWriter::Write(const ExprList& exprs) {
 
         assert(var.is_name());
         Write(ExternalRef(ModuleFieldType::Func, var.name()), "(");
-        if (IsImport(func.name)) {
-          Write("instance->", GlobalName(ModuleFieldType::Import,
-                                         import_module_sym_map_[func.name]));
+        if (IsImport(ModuleFieldType::Func, func.name)) {
+          Write("instance->",
+                GlobalName(ModuleFieldType::Import,
+                           ImportModuleName(ModuleFieldType::Func, func.name)));
         } else {
           Write("instance");
         }
@@ -4129,16 +4145,18 @@ void CWriter::Write(const ExprList& exprs) {
         Write(StackVar(0), " = (wasm_rt_funcref_t){", FuncTypeExpr(func_type),
               ", (wasm_rt_function_ptr_t)", WrapperRef(func->name), ", {");
         if (options_.features.tail_call_enabled() &&
-            (IsImport(func->name) || func->features_used.tailcall)) {
+            (IsImport(ModuleFieldType::Func, func->name) ||
+             func->features_used.tailcall)) {
           Write(TailCallRef(func->name));
         } else {
           Write("NULL");
         }
         Write("}, ");
 
-        if (IsImport(func->name)) {
+        if (IsImport(ModuleFieldType::Func, func->name)) {
           Write("instance->", GlobalName(ModuleFieldType::Import,
-                                         import_module_sym_map_[func->name]));
+                                         ImportModuleName(ModuleFieldType::Func,
+                                                          func->name)));
         } else {
           Write("instance");
         }
@@ -4372,7 +4390,8 @@ void CWriter::Write(const ExprList& exprs) {
         assert(decl.sig.result_types == func_->decl.sig.result_types);
         WriteUnwindTryCatchStack(FindLabel(Var(label_stack_.size() - 1, {})));
 
-        if (!IsImport(func.name) && !func.features_used.tailcall) {
+        if (!IsImport(ModuleFieldType::Func, func.name) &&
+            !func.features_used.tailcall) {
           // make normal call, then return
           Write(ExprList{std::make_unique<CallExpr>(inst->var, inst->loc)});
           Write(GotoLabel(Var(label_stack_.size() - 1, {})), Newline());
@@ -4395,10 +4414,10 @@ void CWriter::Write(const ExprList& exprs) {
         }
 
         Write("next->fn = ", TailCallRef(func.name), ";", Newline());
-        if (IsImport(func.name)) {
+        if (IsImport(ModuleFieldType::Func, func.name)) {
           Write("*instance_ptr = instance->",
                 GlobalName(ModuleFieldType::Import,
-                           import_module_sym_map_.at(func.name)),
+                           ImportModuleName(ModuleFieldType::Func, func.name)),
                 ";", Newline());
         } else {
           Write("*instance_ptr = instance;", Newline());
