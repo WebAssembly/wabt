@@ -1,0 +1,9 @@
+;;; RUN: %(wat2wasm)s --enable-custom-page-sizes %(in_file)s -o %(temp_file)s.wasm
+;;; RUN: %(wasm2c)s --enable-custom-page-sizes %(temp_file)s.wasm -o %(temp_file)s.c
+;;; ERROR: 1
+(module
+  (import "e" "m" (memory 1 (pagesize 1)))
+  (import "e" "m" (memory 1 (pagesize 65536))))
+(;; STDERR ;;;
+error: contradictory import declaration: "e"."m" is imported as a memory with two different types
+;;; STDERR ;;)
