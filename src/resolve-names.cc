@@ -18,6 +18,7 @@
 
 #include <cassert>
 #include <cstdio>
+#include <unordered_map>
 
 #include "wabt/cast.h"
 #include "wabt/expr-visitor.h"
@@ -123,6 +124,10 @@ class NameResolver : public ExprVisitor::DelegateNop {
   Func* current_func_ = nullptr;
   ExprVisitor visitor_;
   std::vector<std::string> labels_;
+  // Positions of each named label in labels_, innermost last. Keeps
+  // ResolveLabelVar O(1) instead of scanning the whole label stack for
+  // every named branch (quadratic on deeply nested blocks).
+  std::unordered_map<std::string, std::vector<size_t>> label_positions_;
   Result result_ = Result::Ok;
 };
 
@@ -141,10 +146,22 @@ void WABT_PRINTF_FORMAT(3, 4) NameResolver::PrintError(const Location* loc,
 }
 
 void NameResolver::PushLabel(const std::string& label) {
+  if (!label.empty()) {
+    label_positions_[label].push_back(labels_.size());
+  }
   labels_.push_back(label);
 }
 
 void NameResolver::PopLabel() {
+  const std::string& label = labels_.back();
+  if (!label.empty()) {
+    auto iter = label_positions_.find(label);
+    assert(iter != label_positions_.end() && !iter->second.empty());
+    iter->second.pop_back();
+    if (iter->second.empty()) {
+      label_positions_.erase(iter);
+    }
+  }
   labels_.pop_back();
 }
 
@@ -168,12 +185,11 @@ void NameResolver::PrintDuplicateBindingsError(const BindingHash::value_type& a,
 
 void NameResolver::ResolveLabelVar(Var* var) {
   if (var->is_name()) {
-    for (int i = labels_.size() - 1; i >= 0; --i) {
-      const std::string& label = labels_[i];
-      if (label == var->name()) {
-        var->set_index(labels_.size() - i - 1);
-        return;
-      }
+    auto iter = label_positions_.find(var->name());
+    if (iter != label_positions_.end() && !iter->second.empty()) {
+      size_t i = iter->second.back();
+      var->set_index(labels_.size() - i - 1);
+      return;
     }
     PrintError(&var->loc, "undefined label variable \"%s\"",
                var->name().c_str());
