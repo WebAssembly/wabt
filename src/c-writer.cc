@@ -1848,7 +1848,8 @@ void CWriter::WriteTags() {
 // element types, and the memory/table properties that select the C type
 // or the generated access routines (shared, 64-bit, page size).
 //
-// Declared limits (initial/max) and a global's mutability is not part of the identity
+// Declared limits (initial/max) and a global's mutability is not part of the
+// identity
 static bool ImportTypesEqual(const Import* lhs, const Import* rhs) {
   assert(lhs->kind() == rhs->kind());
   switch (lhs->kind()) {
