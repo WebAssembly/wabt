@@ -1,0 +1,23 @@
+;;; TOOL: run-gen-wasm-bad
+magic
+version
+section(TYPE) { count[1] function params[0] results[0] }
+section(FUNCTION) { count[1] type[0] }
+section(TAG) { count[1] attr[0] sig[0] }
+section(CODE) {
+  count[1]
+  func {
+    locals[0]
+    unreachable
+    try 0
+    catch_all
+    0x07 0x00 ;; catch 0 (gen-wasm has no catch opcode name)
+    end
+  }
+}
+(;; STDERR ;;;
+error: catch after catch_all in try block
+0000022: error: OnCatchExpr callback failed
+error: catch after catch_all in try block
+0000022: error: OnCatchExpr callback failed
+;;; STDERR ;;)

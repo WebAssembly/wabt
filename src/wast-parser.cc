@@ -3641,6 +3641,10 @@ Result WastParser::ParseCatchInstrList(CatchVector* catches) {
 
     auto token = Consume();
     if (token.token_type() == TokenType::Catch) {
+      if (parsedCatchAll) {
+        Error(token.loc, "catch after catch_all not allowed");
+        return Result::Error;
+      }
       CHECK_RESULT(ParseVar(&catch_.var));
     } else {
       if (parsedCatchAll) {
@@ -3671,6 +3675,10 @@ Result WastParser::ParseCatchExprList(CatchVector* catches) {
 
     auto token = Consume();
     if (token.token_type() == TokenType::Catch) {
+      if (parsedCatchAll) {
+        Error(token.loc, "catch after catch_all not allowed");
+        return Result::Error;
+      }
       CHECK_RESULT(ParseVar(&catch_.var));
     } else {
       if (parsedCatchAll) {

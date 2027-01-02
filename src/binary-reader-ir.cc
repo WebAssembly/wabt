@@ -1279,6 +1279,12 @@ Result BinaryReaderIR::AppendCatch(Catch&& catch_) {
     return Result::Error;
   }
 
+  if (!catch_.IsCatchAll() && !try_->catches.empty() &&
+      try_->catches.back().IsCatchAll()) {
+    PrintError("catch after catch_all in try block");
+    return Result::Error;
+  }
+
   if (try_->kind == TryKind::Plain) {
     try_->kind = TryKind::Catch;
   } else if (try_->kind != TryKind::Catch) {

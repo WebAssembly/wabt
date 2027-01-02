@@ -1739,6 +1739,11 @@ Result BinaryReaderInterp::OnCatchExpr(Index tag_index) {
       validator_.OnCatch(GetLocation(), Var(tag_index, GetLocation()), false));
   Label* label = TopLabel();
   HandlerDesc& desc = func_->handlers[label->handler_desc_index];
+  if (desc.kind == HandlerKind::Catch &&
+      desc.catch_all_offset != Istream::kInvalidOffset) {
+    PrintError("catch after catch_all in try block");
+    return Result::Error;
+  }
   desc.kind = HandlerKind::Catch;
   // Drop the previous block's exception if it was a catch.
   if (label->kind == LabelKind::Block) {
