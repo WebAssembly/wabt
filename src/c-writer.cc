@@ -1848,14 +1848,7 @@ void CWriter::WriteTags() {
 // element types, and the memory/table properties that select the C type
 // or the generated access routines (shared, 64-bit, page size).
 //
-// Declared limits (initial/max) are not part of this identity: they are
-// constraints that the provided object is matched against when linking,
-// and the generated code reads the object's actual limits at run time.
-// The same memory or table may therefore be imported more than once with
-// different limits, as the multi-memory spec tests do. A global's
-// mutability is likewise not baked into the generated code (an imported
-// global is accessed through the same host accessor either way), and a
-// mutable global satisfies a read-only import of the same value type.
+// Declared limits (initial/max) and a global's mutability is not part of the identity
 static bool ImportTypesEqual(const Import* lhs, const Import* rhs) {
   assert(lhs->kind() == rhs->kind());
   switch (lhs->kind()) {
